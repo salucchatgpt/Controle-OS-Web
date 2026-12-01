@@ -1,0 +1,797 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Controle de OS — by saluctech</title>
+<meta name="theme-color" content="#3b5bdb">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Controle OS">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+:root{
+  --bg:#f3f4f6;--panel:#fff;--fg:#1a1a1a;--muted:#666b73;--border:#d9dde2;--accent:#3b5bdb;--accent2:#4c6ef5;
+  --zebra:#f6f7f9;--nav:#232f6b;--navfg:#e6eef1;--sel:#e9f1f5;--grid:#e3e6ea;
+  --rec:#2c6e62;--recbg:#dff3ef;--desp:#b5442e;--despbg:#fbe1d9;--saldo:#233a8f;--saldobg:#e3e8fb;
+  --pct:#8a6d00;--pctbg:#fff3d6;--neutro:#eef3f4;--shadow:0 1px 2px rgba(0,0,0,.06);
+}
+:root[data-tema="escuro"]{
+  --bg:#1c1c1e;--panel:#27272a;--fg:#f0f0f0;--muted:#9a9aa0;--border:#3a3a40;--accent:#5c7cfa;--accent2:#748ffc;
+  --zebra:#2d2d31;--nav:#151517;--navfg:#d8d8dc;--sel:#33333a;--grid:#3a3a40;
+  --rec:#5fd0b8;--recbg:#1f3d36;--desp:#ff8a6e;--despbg:#47261e;--saldo:#a5b4fc;--saldobg:#27304f;
+  --pct:#f2c14e;--pctbg:#453c1f;--neutro:#2f2f34;--shadow:none;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--fg);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  -webkit-text-size-adjust:100%;overscroll-behavior-y:contain}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+small,.muted{color:var(--muted)}
+h2{font-size:15px;margin:0 0 8px}
+#app{display:flex;min-height:100%}
+/* --- navegacao lateral (desktop) --- */
+#nav{display:none;width:220px;background:var(--nav);color:var(--navfg);flex-direction:column;position:sticky;top:0;height:100vh;flex:none}
+#nav .logo{padding:22px 20px 16px}
+#nav .logo b{display:block;font-size:22px;color:#fff}
+#nav .logo span{font-size:12px;opacity:.8}
+#nav button{background:none;border:0;color:inherit;text-align:left;padding:11px 20px;font-size:14px;width:100%}
+#nav button:hover{background:rgba(255,255,255,.08)}
+#nav button.on{background:var(--accent);color:#fff;font-weight:600}
+#nav .fim{margin-top:auto;padding-bottom:12px}
+main{flex:1;min-width:0;padding:0 16px 96px;max-width:1040px;margin:0 auto;width:100%}
+header.topo{position:sticky;top:0;z-index:5;background:var(--bg);padding:calc(env(safe-area-inset-top) + 12px) 0 10px;
+  display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header.topo h1{font-size:20px;margin:0;flex:1 1 auto}
+.periodo{display:flex;align-items:center;gap:4px}
+.periodo b{min-width:128px;text-align:center;font-size:14px;cursor:pointer}
+.ic{background:var(--panel);border:1px solid var(--border);border-radius:8px;width:34px;height:34px;display:grid;place-items:center;padding:0}
+.btn{background:var(--panel);border:1px solid var(--border);border-radius:9px;padding:9px 14px;font-size:14px;box-shadow:var(--shadow)}
+.btn:hover{background:var(--sel)}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+.btn.pri:hover{background:var(--accent2)}
+.btn.perigo{color:var(--desp)}
+.btn.peq{padding:6px 10px;font-size:13px}
+.barra-btn{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}
+.novo-desk{display:none}
+/* --- abas (celular) --- */
+#tabbar{position:fixed;left:0;right:0;bottom:0;background:var(--panel);border-top:1px solid var(--border);display:flex;
+  padding-bottom:env(safe-area-inset-bottom);z-index:20}
+#tabbar button{flex:1;background:none;border:0;padding:8px 2px 7px;font-size:11px;color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:2px}
+#tabbar button svg{width:22px;height:22px}
+#tabbar button.on{color:var(--accent)}
+#fab{position:fixed;right:16px;bottom:calc(70px + env(safe-area-inset-bottom));width:56px;height:56px;border-radius:50%;border:0;
+  background:var(--accent);color:#fff;font-size:30px;line-height:1;box-shadow:0 4px 14px rgba(0,0,0,.3);z-index:21}
+@media(min-width:900px){
+  #nav{display:flex}#tabbar,#fab{display:none!important}
+  main{padding:0 28px 40px}.novo-desk{display:inline-block}
+}
+/* --- cartoes e listas --- */
+.grade{display:grid;gap:10px;margin-bottom:12px}
+.g2{grid-template-columns:1fr 1fr}.g4{grid-template-columns:1fr 1fr}
+@media(min-width:900px){.g4{grid-template-columns:repeat(4,1fr)}.g2d{grid-template-columns:1fr 1fr}}
+.kpi{border-radius:12px;padding:12px 14px;min-width:0}
+.kpi .t{font-size:11px;font-weight:700;letter-spacing:.03em;text-transform:uppercase}
+.kpi .v{font-size:22px;font-weight:700;margin-top:2px;white-space:nowrap}
+.kpi .n{font-size:12px;color:var(--muted);margin-top:1px}
+.kpi.mini .v{font-size:17px}
+.kpi.rec{background:var(--recbg);color:var(--rec)}.kpi.desp{background:var(--despbg);color:var(--desp)}
+.kpi.saldo{background:var(--saldobg);color:var(--saldo)}.kpi.pct{background:var(--pctbg);color:var(--pct)}
+.kpi.neutro{background:var(--neutro);color:var(--saldo)}
+.kpi .n.bom{color:var(--rec)}.kpi .n.ruim{color:var(--desp)}
+.card{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:12px 14px;margin-bottom:12px;box-shadow:var(--shadow)}
+.card.nopad{padding:0;overflow:hidden}
+.lista>.item{display:flex;align-items:center;gap:10px;padding:11px 14px;border-bottom:1px solid var(--border);cursor:pointer;width:100%;
+  background:none;border-left:0;border-right:0;border-top:0;text-align:left}
+.lista>.item:last-child{border-bottom:0}
+.lista>.item:hover{background:var(--sel)}
+.item .corpo{flex:1;min-width:0}
+.item .corpo b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.item .corpo small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item .dir{text-align:right;white-space:nowrap;font-weight:600}
+.item .dir small{display:block;font-weight:400}
+.cor-rec{color:var(--rec)}.cor-desp{color:var(--desp)}.cor-pct{color:var(--pct)}.cor-mudo{color:var(--muted)}
+.chip{display:inline-block;font-size:11px;font-weight:600;padding:2px 8px;border-radius:99px;background:var(--neutro);color:var(--muted)}
+.chip.ok{background:var(--recbg);color:var(--rec)}.chip.ruim{background:var(--despbg);color:var(--desp)}.chip.alerta{background:var(--pctbg);color:var(--pct)}
+.prog{height:8px;border-radius:99px;background:var(--neutro);overflow:hidden;margin-top:6px}
+.prog i{display:block;height:100%;background:var(--accent);border-radius:99px}
+.prog i.ok{background:var(--rec)}.prog i.ruim{background:var(--desp)}.prog i.alerta{background:#f2c14e}
+.vazio{padding:28px 14px;text-align:center;color:var(--muted)}
+.filtros{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.filtros input,.filtros select{flex:1 1 130px;min-width:0}
+.filtros .check{white-space:nowrap}
+input,select{background:var(--panel);border:1px solid var(--border);border-radius:9px;padding:10px 11px;width:100%;min-height:40px}
+input[type=checkbox],input[type=radio]{width:auto;min-height:0}
+input:focus,select:focus{outline:2px solid var(--accent);outline-offset:-1px}
+.rodape-lista{color:var(--muted);font-size:12px;margin-top:8px}
+.titulo-sec{font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:16px 2px 6px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button{background:var(--panel);border:1px solid var(--border);border-radius:99px;padding:7px 13px;font-size:14px}
+.chips button small{margin-left:6px}
+.linha-kv{display:flex;justify-content:space-between;gap:10px;padding:5px 0}
+.parc-i{display:flex;width:100%;align-items:center;gap:10px;background:none;border:0;border-top:1px solid var(--border);padding:9px 2px;text-align:left}
+.parc-i .ck{width:22px;height:22px;border-radius:50%;border:2px solid var(--border);display:grid;place-items:center;flex:none;color:#fff;font-size:13px}
+.parc-i.paga .ck{background:var(--rec);border-color:var(--rec)}
+.parc-i .m{flex:1;white-space:nowrap}.parc-i .v{font-weight:600}
+.legenda{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--muted);margin-bottom:4px}
+.legenda i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.pizza{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.pizza .leg{flex:1 1 180px;min-width:0}
+.pizza .leg div{display:flex;gap:8px;align-items:center;padding:3px 0;font-size:13px}
+.pizza .leg i{width:10px;height:10px;border-radius:2px;flex:none}
+.pizza .leg span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chart svg{display:block;width:100%;height:auto}
+/* --- janelas (formularios) --- */
+#modal{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:flex-end;justify-content:center;z-index:50}
+#modal.on{display:flex}
+.folha{background:var(--bg);width:100%;max-width:520px;max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom))}
+@media(min-width:700px){#modal{align-items:center}.folha{border-radius:16px}}
+.folha h3{margin:0 0 12px;font-size:17px}
+.campo{margin-bottom:12px}
+.campo>label{display:block;font-size:13px;color:var(--muted);margin-bottom:4px}
+.campo .ajuda{font-size:12px;color:var(--muted);margin-top:3px}
+.seg{display:flex;border:1px solid var(--border);border-radius:10px;overflow:hidden}
+.seg label{flex:1;text-align:center;padding:9px 0;cursor:pointer;background:var(--panel);margin:0;color:var(--fg);font-size:14px}
+.seg input{display:none}
+.seg input:checked+span{display:block}
+.seg label.on{background:var(--accent);color:#fff;font-weight:600}
+.seg label.on.r{background:#3FA796}.seg label.on.d{background:#E4572E}
+.acoes{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:16px}
+.acoes .esq{margin-right:auto}
+.erro{background:var(--despbg);color:var(--desp);padding:9px 12px;border-radius:9px;font-size:13px;margin-bottom:10px;display:none}
+.erro.on{display:block}
+.dois{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.check{display:flex;align-items:center;gap:8px}
+#toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#222;color:#fff;
+  padding:10px 16px;border-radius:99px;font-size:14px;z-index:60;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw;text-align:center}
+#toast.on{opacity:1}
+.aviso{background:var(--pctbg);color:var(--pct);padding:10px 12px;border-radius:10px;margin-bottom:12px;font-size:13px}
+a{color:var(--accent)}
+.banner{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--pctbg);color:var(--pct);border:0;border-radius:10px;padding:10px 12px;margin-bottom:10px;font-size:13px;font-weight:600;cursor:pointer;width:100%;text-align:left}
+.banner .btn{color:var(--fg)}
+.item .corpo small{white-space:normal!important;overflow:visible!important}
+.g6{grid-template-columns:1fr 1fr}@media(min-width:900px){.g6{grid-template-columns:repeat(3,1fr)}}
+.g2{grid-template-columns:1fr 1fr}
+
+</style>
+</head>
+<body>
+<div id="app">
+  <aside id="nav"></aside>
+  <main>
+    <header class="topo">
+      <h1 id="titulo"></h1>
+      <div class="periodo" id="periodo">
+        <button class="ic" data-a="mes" data-d="-1" aria-label="Mês anterior">‹</button>
+        <b id="rotulo-periodo" data-a="hoje" title="Voltar para hoje"></b>
+        <button class="ic" data-a="mes" data-d="1" aria-label="Próximo mês">›</button>
+      </div>
+      <button class="btn pri novo-desk" data-a="novaOS">+ Nova OS</button>
+    </header>
+    <div id="aviso-storage"></div>
+    <section id="view"></section>
+  </main>
+</div>
+<nav id="tabbar"></nav>
+<button id="fab" data-a="novaOS" aria-label="Nova OS">+</button>
+<div id="modal"><div class="folha" id="folha"></div></div>
+<div id="toast"></div>
+<script>
+"use strict";
+/* CONTROLE DE OS - by saluctech. Tudo roda no navegador; os dados ficam no aparelho (localStorage). */
+const MESES = ["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
+const CHAVE = "os_web_v1";
+const CHAVE_COPIA = "os_web_v1_copia_antes_de_migrar";
+const VERSAO_DADOS = 1, VERSAO_APP = "1.0.0", ASSINATURA = "by saluctech";
+const VERDE = "#3FA796", AZUL = "#4c6ef5";
+const ENVIOS = ["Não", "Sim", "N/A"];
+
+/* ---------- utilidades ---------- */
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const pad = (n) => String(n).padStart(2, "0");
+const hojeISO = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+const r2 = (v) => Math.round(v * 100) / 100;
+const idxMes = (a, m) => a * 12 + m;
+function somarMeses(a, m, d) { const i = a * 12 + (m - 1) + d; return [Math.floor(i / 12), (i % 12) + 1]; }
+const ym = (a, m) => `${a}-${pad(m)}`;
+const diasNoMes = (a, m) => new Date(a, m, 0).getDate();
+const brl = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+const fmtMoeda = (v) => (v == null ? "" : brl.format(v).replace(/ /g, " "));
+const fmtData = (iso) => (iso ? iso.split("-").reverse().join("/") : "");
+const pct = (x, casas = 0) => (x * 100).toFixed(casas).replace(".", ",") + "%";
+const ci = (a, b) => a.toLowerCase() === b.toLowerCase();
+const diasEntre = (a, b) => Math.round((Date.UTC(...b.split("-").map((x, i) => (i === 1 ? x - 1 : +x))) - Date.UTC(...a.split("-").map((x, i) => (i === 1 ? x - 1 : +x)))) / 864e5);
+
+function parseValor(texto) {
+  let s = String(texto ?? "").replace("R$", "").replace(/\s/g, "").trim();
+  if (!s) throw new Error("Digite um valor.");
+  if (s.includes(",")) s = s.replace(/\./g, "").replace(",", ".");
+  else if (s.includes(".")) { const p = s.split("."); if (!(p.length === 2 && p[1].length >= 1 && p[1].length <= 2)) s = s.replace(/\./g, ""); }
+  const v = Number(s);
+  if (!/^-?\d+(\.\d+)?$/.test(s) || !isFinite(v)) throw new Error(`Valor inválido: "${texto}". Use números, por exemplo 1.234,56.`);
+  return r2(v);
+}
+function parseData(texto) {
+  const t = String(texto ?? "").trim();
+  let m = t.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  let d, mo, a;
+  if (m) { a = +m[1]; mo = +m[2]; d = +m[3]; }
+  else {
+    m = t.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})$/);
+    if (!m) throw new Error("Data inválida. Use o formato dd/mm/aaaa.");
+    d = +m[1]; mo = +m[2]; a = +m[3]; if (a < 100) a += 2000;
+  }
+  const dt = new Date(a, mo - 1, d);
+  if (dt.getFullYear() !== a || dt.getMonth() !== mo - 1 || dt.getDate() !== d) throw new Error("Essa data não existe no calendário.");
+  return `${String(a).padStart(4, "0")}-${pad(mo)}-${pad(d)}`;
+}
+function abrev(v) {
+  const a = Math.abs(v); let s;
+  const f = (x, suf) => x.toFixed(1).replace(".", ",").replace(/,0$/, "") + suf;
+  if (a >= 1e6) s = f(a / 1e6, "M"); else if (a >= 1e3) s = f(a / 1e3, "k"); else s = a.toFixed(0);
+  return (v < 0 && a ? "-" : "") + s;
+}
+function escala(vmin, vmax, n = 4) {
+  if (vmax <= vmin) vmax = vmin + 1;
+  const bruto = (vmax - vmin) / n, mag = 10 ** Math.floor(Math.log10(bruto));
+  let passo = mag;
+  for (const m of [1, 2, 2.5, 5, 10]) { passo = m * mag; if (passo >= bruto) break; }
+  const lo = Math.floor(vmin / passo) * passo, hi = Math.ceil(vmax / passo) * passo, out = [];
+  for (let v = lo; v <= hi + passo / 2; v += passo) out.push(+v.toFixed(6));
+  return out;
+}
+
+/* ====================================================================
+   DADOS
+   ==================================================================== */
+let D = null;
+let falhaGravar = false;
+function semear() {
+  return { app: "os", versao: VERSAO_DADOS, prox: 1, config: { tema: "auto", boas_vindas: false, criado_em: hojeISO() }, fornecedores: [], os: [] };
+}
+function normalizar(o) {
+  const base = semear();
+  const d = { ...base, ...o, config: { ...base.config, ...(o.config || {}) } };
+  d.app = "os";
+  if (!Array.isArray(d.fornecedores)) d.fornecedores = [];
+  if (!Array.isArray(d.os)) d.os = [];
+  d.os.forEach((x) => { x.numero = String(x.numero ?? "").trim(); x.custo = x.custo == null || x.custo === "" ? null : Number(x.custo); x.valor = Number(x.valor) || 0; x.fornecedor = x.fornecedor || ""; x.aparelho = x.aparelho || ""; if (!ENVIOS.includes(x.enviada)) x.enviada = "Não"; });
+  d.versao = VERSAO_DADOS;
+  d.prox = Math.max(+d.prox || 1, Math.max(0, ...d.os.map((x) => +x.id || 0)) + 1);
+  return d;
+}
+let migrouAgora = false;
+function carregar() {
+  try {
+    const t = localStorage.getItem(CHAVE);
+    if (t) {
+      const o = JSON.parse(t);
+      if ((o.versao || 1) < VERSAO_DADOS) {   // dados de uma versão anterior: guarda cópia de segurança antes de migrar
+        migrouAgora = true;
+        try { if (!localStorage.getItem(CHAVE_COPIA)) localStorage.setItem(CHAVE_COPIA, t); } catch (e) { /* sem espaço */ }
+      }
+      return normalizar(o);
+    }
+  } catch (e) { /* storage bloqueado ou corrompido */ }
+  return semear();
+}
+function salvar() {
+  try { localStorage.setItem(CHAVE, JSON.stringify(D)); falhaGravar = false; }
+  catch (e) { falhaGravar = true; avisoStorage(); }
+}
+const novoId = () => D.prox++;
+
+/* --- fornecedores --- */
+function nomeValido(n) { n = (n || "").trim().split(/\s+/).join(" "); if (!n) throw new Error("Digite um nome."); if (n.length > 40) throw new Error("Nome muito longo (máximo 40 letras)."); return n; }
+function garantirForn(nome) {
+  nome = (nome || "").trim().split(/\s+/).join(" "); if (!nome) return "";
+  const ex = D.fornecedores.find((f) => ci(f, nome)); if (ex) return ex;
+  nomeValido(nome); D.fornecedores.push(nome); return nome;
+}
+function addForn(nome) { nome = nomeValido(nome); if (D.fornecedores.some((f) => ci(f, nome))) throw new Error("Esse fornecedor já existe."); D.fornecedores.push(nome); salvar(); }
+function renomearForn(antigo, novo) {
+  novo = nomeValido(novo);
+  if (D.fornecedores.some((f) => f !== antigo && ci(f, novo))) throw new Error("Já existe um fornecedor com esse nome.");
+  D.fornecedores = D.fornecedores.map((f) => (f === antigo ? novo : f));
+  D.os.forEach((o) => { if (o.fornecedor === antigo) o.fornecedor = novo; });
+  salvar();
+}
+const usoForn = (nome) => D.os.filter((o) => o.fornecedor === nome).length;
+function excluirForn(nome) {
+  const n = usoForn(nome); if (n) throw new Error(`Esse fornecedor está em ${n} OS. Troque o fornecedor dessas OS ou renomeie.`);
+  D.fornecedores = D.fornecedores.filter((f) => f !== nome); salvar();
+}
+
+/* --- OS --- */
+const chaveNum = (n) => String(n).trim().toLowerCase();
+function contagemNum() { const c = {}; for (const o of D.os) { const k = chaveNum(o.numero); c[k] = (c[k] || 0) + 1; } return c; }
+function alertaDe(o, cont) {
+  if ((cont || contagemNum())[chaveNum(o.numero)] > 1) return "OS DUPLICADA";
+  if (o.enviada === "Sim") return "ENVIADO";
+  if (o.enviada === "N/A") return "";
+  return "ENVIAR NOTA";
+}
+const lucroDe = (o) => (o.custo == null ? null : r2(o.valor - o.custo));
+const margemDe = (o) => { const l = lucroDe(o); return l == null || !o.valor ? null : l / o.valor; };
+function listarOS({ ano, mes, forn, status, texto } = {}) {
+  const cont = contagemNum(), t = (texto || "").trim().toLowerCase();
+  return D.os.filter((o) => {
+    if (ano != null && !o.data.startsWith(ym(ano, mes))) return false;
+    if (forn && o.fornecedor !== forn) return false;
+    if (t && !(o.numero.toLowerCase().includes(t) || o.aparelho.toLowerCase().includes(t) || o.fornecedor.toLowerCase().includes(t))) return false;
+    const a = alertaDe(o, cont);
+    if (status === "enviar" && a !== "ENVIAR NOTA") return false;
+    if (status === "enviado" && o.enviada !== "Sim") return false;
+    if (status === "na" && o.enviada !== "N/A") return false;
+    if (status === "dup" && a !== "OS DUPLICADA") return false;
+    return true;
+  }).map((o) => ({ ...o, alerta: alertaDe(o, cont), lucro: lucroDe(o), margem: margemDe(o) }))
+    .sort((a, b) => (a.data < b.data ? 1 : a.data > b.data ? -1 : b.id - a.id));
+}
+function totais(rows) {
+  const valor = r2(rows.reduce((s, o) => s + o.valor, 0)), n = rows.length;
+  return { valor, n, ticket: n ? valor / n : null, custo: r2(rows.reduce((s, o) => s + (o.custo || 0), 0)), lucro: r2(rows.reduce((s, o) => s + (o.lucro || 0), 0)), aEnviar: rows.filter((o) => o.alerta === "ENVIAR NOTA").length };
+}
+function pendenciasGerais() {   // todos os meses: nota ainda não enviada (Não)
+  const p = D.os.filter((o) => o.enviada !== "Sim" && o.enviada !== "N/A");
+  return { n: p.length, custo: r2(p.reduce((s, o) => s + (o.custo || 0), 0)) };
+}
+function resumoAno(ano) {
+  const meses = [];
+  for (let m = 1; m <= 12; m++) {
+    const rs = D.os.filter((o) => o.data.startsWith(ym(ano, m))), n = rs.length, fat = r2(rs.reduce((s, o) => s + o.valor, 0)), custo = r2(rs.reduce((s, o) => s + (o.custo || 0), 0)), lucro = r2(fat - custo);
+    meses.push({ mes: m, n, fat, custo, lucro, margem: fat ? lucro / fat : null, ticket: n ? fat / n : null });
+  }
+  const n = meses.reduce((s, x) => s + x.n, 0), fat = r2(meses.reduce((s, x) => s + x.fat, 0)), custo = r2(meses.reduce((s, x) => s + x.custo, 0)), lucro = r2(fat - custo);
+  const total = { n, fat, custo, lucro, margem: fat ? lucro / fat : null, ticket: n ? fat / n : null };
+  const doAno = D.os.filter((o) => o.data.startsWith(String(ano)));
+  const nomes = [...D.fornecedores]; if (doAno.some((o) => !o.fornecedor)) nomes.push("");
+  const forn = nomes.map((nome) => { const rs = doAno.filter((o) => o.fornecedor === nome); return { nome, n: rs.length, custo: r2(rs.reduce((s, o) => s + (o.custo || 0), 0)), fat: r2(rs.reduce((s, o) => s + o.valor, 0)) }; });
+  return { meses, total, forn };
+}
+function anosComDados() { const s = new Set([new Date().getFullYear()]); D.os.forEach((o) => s.add(+o.data.slice(0, 4))); return [...s].sort((a, b) => a - b); }
+function diasParaLembrarBackup(hoje = hojeISO(), limite = 30) {
+  if (!D.os.length) return null;
+  const dias = diasEntre(D.config.ultimo_backup || D.config.criado_em || hoje, hoje);
+  if (dias < limite) return null;
+  if (D.config.lembrete_visto && diasEntre(D.config.lembrete_visto, hoje) < 7) return null;
+  return dias;
+}
+
+/* ====================================================================
+   IMPORTAR A PLANILHA "Controle de OS" (.xlsx)
+   ==================================================================== */
+
+async function lerZip(buf) {
+  const u8 = new Uint8Array(buf), dv = new DataView(buf);
+  let eocd = -1;
+  for (let i = u8.length - 22; i >= Math.max(0, u8.length - 65557); i--) if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  if (eocd < 0) throw new Error("Não consegui abrir o arquivo. Ele é um .xlsx válido?");
+  const n = dv.getUint16(eocd + 10, true), entries = {}; let p = dv.getUint32(eocd + 16, true);
+  for (let i = 0; i < n; i++) {
+    if (dv.getUint32(p, true) !== 0x02014b50) break;
+    const metodo = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true), nlen = dv.getUint16(p + 28, true),
+      elen = dv.getUint16(p + 30, true), clen = dv.getUint16(p + 32, true), lho = dv.getUint32(p + 42, true);
+    entries[new TextDecoder().decode(u8.subarray(p + 46, p + 46 + nlen))] = { metodo, csize, lho };
+    p += 46 + nlen + elen + clen;
+  }
+  return {
+    nomes: Object.keys(entries),
+    async ler(nome) {
+      const e = entries[nome]; if (!e) return null;
+      const ini = e.lho + 30 + dv.getUint16(e.lho + 26, true) + dv.getUint16(e.lho + 28, true), dados = u8.subarray(ini, ini + e.csize);
+      if (e.metodo === 0) return new TextDecoder().decode(dados);
+      if (e.metodo !== 8) throw new Error("Formato de compressão não suportado.");
+      if (typeof DecompressionStream === "undefined") throw new Error("Este navegador é antigo demais para importar .xlsx. Atualize o navegador.");
+      return await new Response(new Blob([dados]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).text();
+    },
+  };
+}
+const xmlDoc = (t) => new DOMParser().parseFromString(t, "application/xml");
+const tags = (n, nome) => Array.from(n.getElementsByTagNameNS("*", nome));
+const FMT_DATA = new Set([...Array(9).keys()].map((i) => i + 14).concat([...Array(10).keys()].map((i) => i + 27), [45, 46, 47], [...Array(9).keys()].map((i) => i + 50)));
+const colIdx = (ref) => [...ref.match(/^[A-Z]+/)[0]].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0);
+const ehData = (x) => x && typeof x === "object" && "iso" in x;
+
+async function abrirXlsx(arquivo) {
+  let z;
+  try { z = await lerZip(await arquivo.arrayBuffer()); } catch (e) { throw new Error(e.message || "Não consegui abrir o arquivo. Ele é um .xlsx válido?"); }
+  if (!z.nomes.includes("xl/workbook.xml")) throw new Error("Não consegui abrir o arquivo. Ele é um .xlsx válido?");
+  const strings = [], ss = await z.ler("xl/sharedStrings.xml");
+  if (ss) for (const si of tags(xmlDoc(ss), "si")) strings.push(tags(si, "t").map((t) => t.textContent).join(""));
+  const dataXf = new Set(), st = await z.ler("xl/styles.xml");
+  if (st) {
+    const d = xmlDoc(st), custom = {};
+    for (const nf of tags(d, "numFmt")) { const cod = nf.getAttribute("formatCode").replace(/"[^"]*"|\[[^\]]*\]|\\./g, ""); custom[+nf.getAttribute("numFmtId")] = /[dmyDMY]/.test(cod) && !/[#0]/.test(cod); }
+    const cx = tags(d, "cellXfs")[0];
+    if (cx) Array.from(cx.children).forEach((xf, i) => { const f = +(xf.getAttribute("numFmtId") || 0); if (FMT_DATA.has(f) || custom[f]) dataXf.add(i); });
+  }
+  const rels = {};
+  for (const r of tags(xmlDoc(await z.ler("xl/_rels/workbook.xml.rels")), "Relationship")) rels[r.getAttribute("Id")] = r.getAttribute("Target");
+  const abas = {};
+  for (const s of tags(xmlDoc(await z.ler("xl/workbook.xml")), "sheet")) {
+    let alvo = (rels[s.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id")] || "").replace(/^\//, "");
+    abas[s.getAttribute("name")] = alvo.startsWith("xl/") ? alvo : "xl/" + alvo;
+  }
+  async function linhas(nome) {
+    const out = {};
+    for (const c of tags(xmlDoc(await z.ler(abas[nome])), "c")) {
+      const ref = c.getAttribute("r"), t = c.getAttribute("t"), v = c.getElementsByTagNameNS("*", "v")[0]; let valor;
+      if (t === "inlineStr") valor = tags(c, "t").map((x) => x.textContent).join("");
+      else if (!v || v.textContent == null || v.textContent === "") continue;
+      else if (t === "s") valor = strings[+v.textContent];
+      else if (t === "e") continue;
+      else if (t === "str") valor = v.textContent;
+      else if (t === "b") valor = v.textContent === "1";
+      else {
+        const num = Number(v.textContent); if (!isFinite(num)) continue;
+        if (dataXf.has(+(c.getAttribute("s") || 0)) && num > 0 && num < 2958466) valor = { iso: new Date(Date.UTC(1899, 11, 30) + Math.trunc(num) * 864e5).toISOString().slice(0, 10) };
+        else valor = num;
+      }
+      const r = +ref.match(/\d+/)[0]; (out[r] ||= {})[colIdx(ref)] = valor;
+    }
+    return out;
+  }
+  return { abas: Object.keys(abas), linhas };
+}
+const vazioX = (x) => x == null || (typeof x === "string" && !x.trim());
+const txt = (x) => (x == null ? "" : ehData(x) ? x.iso : String(x).trim().split(/\s+/).join(" "));
+const normCat = (n) => n.replace(/\s*\((despesa|receita)\)\s*$/i, "");
+function acharCab(ws, col, ...titulos) { for (let r = 1; r < 15; r++) if (titulos.includes(txt(ws[r]?.[col]).toLowerCase())) return r; return null; }
+const normEnv = (x) => { const t = txt(x).toLowerCase().replace(/ã/g, "a"); return t === "sim" ? "Sim" : t === "nao" ? "Não" : t === "n/a" || t === "na" ? "N/A" : "Não"; };
+async function importarXlsx(arquivo) {
+  const x = await abrirXlsx(arquivo);
+  const rel = { importadas: 0, duplicadas: 0, ignoradas: 0, fornecedores: 0, avisos: [] };
+  const nomeAba = x.abas.find((n) => n.toLowerCase() === "os");
+  if (!nomeAba) throw new Error("Não encontrei a aba “OS”. Esse arquivo é mesmo a planilha de Controle de OS?");
+  const ws = await x.linhas(nomeAba), cab = (c) => txt(c).toLowerCase().replace(/[º°.]/g, "");
+  let linhaCab = null; const col = {};
+  for (let r = 1; r < 15 && linhaCab == null; r++) {
+    const ln = ws[r] || {};
+    if (Object.values(ln).some((v) => /^(n\s*os|numero|número)$/.test(cab(v)))) {
+      linhaCab = r;
+      for (const [c, v] of Object.entries(ln)) {
+        const t = cab(v);
+        if (/^(n\s*os|numero|número)$/.test(t)) col.numero = +c; else if (t === "data") col.data = +c; else if (t.startsWith("aparelho")) col.aparelho = +c;
+        else if (t.startsWith("fornecedor")) col.forn = +c; else if (t.startsWith("custo")) col.custo = +c; else if (t.startsWith("valor")) col.valor = +c; else if (t.startsWith("enviada")) col.env = +c;
+      }
+    }
+  }
+  if (linhaCab == null || !col.data || !col.valor) throw new Error("Não achei a linha de títulos (Nº OS, Data, Valor total…) na aba OS.");
+  const antesF = D.fornecedores.length;
+  const lst = x.abas.find((n) => n.toLowerCase() === "listas");
+  if (lst) { const wl = await x.linhas(lst); for (let r = 2; r < 40; r++) { const n = txt((wl[r] || {})[1]); if (n) { try { garantirForn(n); } catch { /* ignora */ } } } }
+  for (const r of Object.keys(ws).map(Number).filter((k) => k > linhaCab).sort((a, b) => a - b)) {
+    const ln = ws[r], numero = txt(ln[col.numero]);
+    if (!numero) continue;
+    try {
+      const dv = ln[col.data], data = ehData(dv) ? dv.iso : parseData(dv), vv = ln[col.valor], valor = typeof vv === "number" ? vv : parseValor(vv);
+      const cv = col.custo ? ln[col.custo] : null, custo = vazioX(cv) ? null : typeof cv === "number" ? cv : parseValor(cv);
+      if (!(valor >= 0) || (custo != null && custo < 0)) throw new Error("x");
+      const aparelho = col.aparelho ? txt(ln[col.aparelho]) : "", forn = col.forn ? garantirForn(txt(ln[col.forn])) : "", enviada = col.env ? normEnv(ln[col.env]) : "Não";
+      if (D.os.some((o) => o.numero === numero && o.data === data && o.valor === r2(valor) && o.aparelho === aparelho)) { rel.duplicadas++; continue; }
+      D.os.push({ id: novoId(), numero, data, aparelho, fornecedor: forn, custo: custo == null ? null : r2(custo), valor: r2(valor), enviada }); rel.importadas++;
+    } catch { rel.ignoradas++; }
+  }
+  rel.fornecedores = D.fornecedores.length - antesF;
+  salvar();
+  return rel;
+}
+
+/* ====================================================================
+   INTERFACE
+   ==================================================================== */
+const hoje0 = new Date();
+const ui = { pagina: "os", ano: hoje0.getFullYear(), mes: hoje0.getMonth() + 1, anoR: hoje0.getFullYear(), filtro: { busca: "", forn: "", status: "", todos: false } };
+const PAGINAS = {
+  os: { titulo: "Ordens de serviço", periodo: true, icone: "M4 6h16M4 12h16M4 18h10" },
+  resumo: { titulo: "Resumo do ano", periodo: false, icone: "M3 13h4v8H3zM10 3h4v18h-4zM17 9h4v12h-4z" },
+  forn: { titulo: "Fornecedores", periodo: false, icone: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" },
+  ajustes: { titulo: "Ajustes e arquivos", periodo: false, icone: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19 12a7 7 0 0 0-.1-1.2l2-1.5-2-3.4-2.3 1a7 7 0 0 0-2-1.2L14.2 3h-4l-.4 2.7a7 7 0 0 0-2 1.2l-2.3-1-2 3.4 2 1.5A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.5 2 3.4 2.3-1a7 7 0 0 0 2 1.2l.4 2.7h4l.4-2.7a7 7 0 0 0 2-1.2l2.3 1 2-3.4-2-1.5c.1-.4.1-.8.1-1.2z" },
+};
+const NAV = ["os", "resumo", "forn", "ajustes"];
+const svgIc = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
+
+function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove("on"), 2600); }
+function avisoStorage() {
+  $("#aviso-storage").innerHTML = falhaGravar ? `<div class="aviso">⚠ Não consegui gravar os dados neste navegador (modo privado ou armazenamento cheio). Use <b>Ajustes → Exportar backup</b> para não perder nada.</div>` : "";
+}
+function baixar(nome, conteudo, mime) {
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([conteudo], { type: mime })); a.download = nome;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+function aplicarTema() {
+  const pref = D.config.tema, escuro = pref === "escuro" || (pref === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
+  document.documentElement.dataset.tema = escuro ? "escuro" : "claro";
+  $('meta[name="theme-color"]').content = escuro ? "#1c1c1e" : "#3b5bdb";
+}
+matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", () => { if (D.config.tema === "auto") { aplicarTema(); render(); } });
+
+/* --- janelas de formulário --- */
+let fechaForm = null;
+function fecharForm() { $("#modal").classList.remove("on"); $("#folha").innerHTML = ""; fechaForm = null; }
+$("#modal").addEventListener("mousedown", (e) => { if (e.target.id === "modal") fecharForm(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && $("#modal").classList.contains("on")) fecharForm(); });
+
+function optsHtml(lista, atual) { return lista.map((o) => `<option${o === atual ? " selected" : ""}>${esc(o)}</option>`).join(""); }
+function campoHtml(c) {
+  const id = "f_" + c.id, v = c.valor ?? "";
+  let corpo = "";
+  switch (c.tipo) {
+    case "seg": corpo = `<div class="seg" data-seg="${c.id}">${c.opcoes.map((o, i) => `<label class="${o === v ? "on " : ""}${c.cores ? c.cores[i] : ""}"><input type="radio" name="${id}" value="${esc(o)}"${o === v ? " checked" : ""}>${esc(o)}</label>`).join("")}</div>`; break;
+    case "select": corpo = `<select id="${id}">${optsHtml(c.opcoes, v)}</select>`; break;
+    case "selnovo": {
+      const lista = c.opcoes, existe = lista.includes(v) || (!v && c.vazioOk);
+      corpo = `<select id="${id}" data-novo="1">${c.vazioOk ? `<option value="">(nenhuma)</option>` : ""}${optsHtml(lista, v)}<option value="__novo__">＋ Nova…</option></select>` +
+        `<input id="${id}_novo" placeholder="Nome novo" style="margin-top:6px;display:${existe || !v ? "none" : "block"}" value="${existe ? "" : esc(v)}">`; break;
+    }
+    case "check": corpo = `<label class="check"><input type="checkbox" id="${id}"${v ? " checked" : ""}> ${esc(c.texto || "")}</label>`; break;
+    case "money": corpo = `<input id="${id}" inputmode="decimal" placeholder="0,00" value="${esc(v)}" autocomplete="off">`; break;
+    case "number": corpo = `<input id="${id}" type="number" inputmode="numeric" min="${c.min ?? ""}" max="${c.max ?? ""}" value="${esc(v)}">`; break;
+    case "date": corpo = `<input id="${id}" type="date" value="${esc(v)}">`; break;
+    default: corpo = `<input id="${id}" value="${esc(v)}" autocomplete="off" maxlength="${c.max ?? 80}" placeholder="${esc(c.placeholder || "")}">`;
+  }
+  return `<div class="campo"${c.id.startsWith("_") ? "" : ` data-campo="${c.id}"`}>${c.tipo === "check" ? "" : `<label for="${id}">${esc(c.label)}</label>`}${corpo}${c.ajuda ? `<div class="ajuda">${esc(c.ajuda)}</div>` : ""}</div>`;
+}
+function lerCampos(campos) {
+  const o = {};
+  for (const c of campos) {
+    const id = "f_" + c.id;
+    if (c.tipo === "seg") o[c.id] = (document.querySelector(`input[name="${id}"]:checked`) || {}).value;
+    else if (c.tipo === "check") o[c.id] = $("#" + id).checked;
+    else if (c.tipo === "selnovo") { const s = $("#" + id).value; o[c.id] = s === "__novo__" ? $("#" + id + "_novo").value.trim() : s; }
+    else o[c.id] = $("#" + id).value;
+  }
+  return o;
+}
+/* abrirForm({titulo, nota, campos, salvarTxt, aoSalvar(vals) -> false mantém aberto, extras:[{txt,perigo,fn}], aoMudar(id, vals)}) */
+function abrirForm(cfg) {
+  const f = $("#folha");
+  f.innerHTML = `<h3>${esc(cfg.titulo)}</h3>${cfg.nota ? `<p class="muted" style="margin:-4px 0 12px;font-size:13px">${esc(cfg.nota)}</p>` : ""}<div class="erro" id="f_erro"></div>` +
+    cfg.campos.map(campoHtml).join("") +
+    `<div class="acoes">${(cfg.extras || []).map((x, i) => `<button class="btn ${x.perigo ? "perigo esq" : ""}" data-extra="${i}">${esc(x.txt)}</button>`).join("")}` +
+    `<button class="btn" data-fechar>Cancelar</button>${cfg.salvarOutro ? `<button class="btn" data-salvar="outro">Salvar + outro</button>` : ""}<button class="btn pri" data-salvar="1">${esc(cfg.salvarTxt || "Salvar")}</button></div>`;
+  $("#modal").classList.add("on");
+  const erro = (m) => { const e = $("#f_erro"); e.textContent = m; e.classList.toggle("on", !!m); if (m) e.scrollIntoView({ block: "nearest" }); };
+  const tentar = (fn) => { try { erro(""); return fn(); } catch (e) { erro(e.message || String(e)); return false; } };
+  f.onclick = (e) => {
+    if (e.target.closest("[data-fechar]")) return fecharForm();
+    const ex = e.target.closest("[data-extra]"); if (ex) { const x = cfg.extras[+ex.dataset.extra]; return tentar(() => { if (x.fn() !== false) fecharForm(); }); }
+    const sv = e.target.closest("[data-salvar]");
+    if (sv) tentar(() => {
+      const r = cfg.aoSalvar(lerCampos(cfg.campos), sv.dataset.salvar === "outro");
+      if (r === "manter") return; if (r !== false) { fecharForm(); }
+    });
+  };
+  f.onchange = (e) => {
+    const t = e.target;
+    if (t.matches('input[type=radio]')) { const seg = t.closest(".seg"); seg.querySelectorAll("label").forEach((l) => l.classList.toggle("on", l.contains(t))); }
+    if (t.dataset.novo) { const n = $("#" + t.id + "_novo"); n.style.display = t.value === "__novo__" ? "block" : "none"; if (t.value === "__novo__") n.focus(); }
+    cfg.aoMudar?.(t, lerCampos(cfg.campos));
+  };
+  f.onkeydown = (e) => { if (e.key === "Enter" && e.target.tagName === "INPUT" && e.target.type !== "checkbox") { e.preventDefault(); f.querySelector('[data-salvar="1"]').click(); } };
+  cfg.aoAbrir?.();
+  const primeiro = f.querySelector("input:not([type=radio]):not([type=checkbox]):not([style*='none']),select");
+  if (primeiro && cfg.foco !== false && matchMedia("(min-width:700px)").matches) primeiro.focus();
+  return { erro };
+}
+function trocarOpcoes(selId, lista, atual, vazioOk) {
+  const s = $("#" + selId); if (!s) return;
+  s.innerHTML = (vazioOk ? `<option value="">(nenhuma)</option>` : "") + optsHtml(lista, atual) + `<option value="__novo__">＋ Nova…</option>`;
+  $("#" + selId + "_novo").style.display = "none";
+}
+const numTxt = (v) => (v == null ? "" : String(r2(v)).replace(".", ","));
+function eixos(w, h, lo, hi, ml = 38, mr = 6, mt = 8, mb = 22) {
+  const x0 = ml, x1 = w - mr, y0 = mt, y1 = h - mb, t = escala(lo, hi), L = t[0], H = t[t.length - 1];
+  const Y = (v) => y1 - ((y1 - y0) * (v - L)) / (H - L);
+  const grade = t.map((v) => `<line x1="${x0}" x2="${x1}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" stroke="${v === 0 && L < 0 ? "var(--muted)" : "var(--grid)"}"/><text x="${x0 - 5}" y="${(Y(v) + 3.5).toFixed(1)}" text-anchor="end" font-size="10" fill="var(--muted)">${abrev(v)}</text>`).join("");
+  return { x0, x1, y0, y1, Y, grade };
+}
+
+/* --- formulário de OS --- */
+function formOS(reg) {
+  const hoje = hojeISO(), padrao = ym(ui.ano, ui.mes) === hoje.slice(0, 7) ? hoje : `${ym(ui.ano, ui.mes)}-01`;
+  abrirForm({
+    titulo: reg ? "Editar OS" : "Nova OS", salvarOutro: !reg,
+    campos: [
+      { id: "numero", tipo: "text", label: "Nº da OS", valor: reg?.numero || "", max: 20, placeholder: "ex.: 1234" },
+      { id: "data", tipo: "date", label: "Data", valor: reg ? reg.data : padrao },
+      { id: "aparelho", tipo: "text", label: "Aparelho", valor: reg?.aparelho || "", max: 60, placeholder: "ex.: iPhone 11 – troca de tela" },
+      { id: "fornecedor", tipo: "selnovo", label: "Fornecedor da peça", opcoes: D.fornecedores, valor: reg ? reg.fornecedor : "", vazioOk: true },
+      { id: "custo", tipo: "money", label: "Custo da peça (R$)", valor: reg && reg.custo != null ? numTxt(reg.custo) : "", ajuda: "Deixe vazio se não teve peça." },
+      { id: "valor", tipo: "money", label: "Valor total (R$)", valor: reg ? numTxt(reg.valor) : "" },
+      { id: "enviada", tipo: "seg", opcoes: ENVIOS, valor: reg?.enviada || "Não", label: "Nota enviada ao ADM?", ajuda: "Use N/A para OS sem peça." },
+    ],
+    aoSalvar(v, outro) {
+      const numero = v.numero.trim(); if (!numero) throw new Error("Digite o número da OS.");
+      const data = parseData(v.data), valor = parseValor(v.valor);
+      if (valor < 0) throw new Error("O valor total não pode ser negativo.");
+      let custo = null; if (v.custo.trim()) { custo = parseValor(v.custo); if (custo < 0) throw new Error("O custo não pode ser negativo."); }
+      if (D.os.some((o) => o.id !== reg?.id && chaveNum(o.numero) === chaveNum(numero)) && !confirm(`Já existe uma OS com o número ${numero}. Salvar mesmo assim? Ela ficará marcada como OS DUPLICADA.`)) return false;
+      const o = { numero, data, aparelho: v.aparelho.trim(), fornecedor: v.fornecedor ? garantirForn(v.fornecedor) : "", custo, valor, enviada: v.enviada || "Não" };
+      if (reg) Object.assign(D.os.find((x) => x.id === reg.id), o); else D.os.push({ id: novoId(), ...o });
+      salvar(); render(); toast(reg ? "OS atualizada" : "OS salva");
+      if (outro) { for (const id of ["numero", "aparelho", "custo", "valor"]) $("#f_" + id).value = ""; $("#f_numero").focus(); return "manter"; }
+    },
+    extras: reg ? [{ txt: "Excluir", perigo: true, fn: () => { if (!confirm(`Excluir a OS ${reg.numero}?`)) return false; D.os = D.os.filter((x) => x.id !== reg.id); salvar(); render(); toast("OS excluída"); } }] : [],
+    foco: !!reg,
+  });
+}
+function formNome(titulo, inicial, aoOk, aoExcluir) {
+  abrirForm({
+    titulo, campos: [{ id: "nome", tipo: "text", label: "Nome", valor: inicial, max: 40 }], salvarTxt: "Salvar",
+    aoSalvar(v) { aoOk(v.nome); render(); toast("Salvo"); },
+    extras: aoExcluir ? [{ txt: "Excluir", perigo: true, fn: () => { if (!confirm("Excluir?")) return false; aoExcluir(); render(); toast("Excluído"); } }] : [],
+  });
+}
+
+/* --- gráfico --- */
+function svgBarras(meses, w) {
+  const h = 200, vmin = Math.min(0, ...meses.map((m) => m.lucro)), vmax = Math.max(0, ...meses.map((m) => m.fat)), e = eixos(w, h, vmin, vmax), gw = (e.x1 - e.x0) / 12, bw = gw * 0.3, z = e.Y(0);
+  let g = e.grade;
+  const barra = (x, v, cor) => (v === 0 ? "" : `<rect x="${x.toFixed(1)}" y="${Math.min(z, e.Y(v)).toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.abs(z - e.Y(v)).toFixed(1)}" fill="${cor}" rx="1.5"/>`);
+  meses.forEach((m, i) => {
+    const mx = e.x0 + i * gw + gw / 2;
+    g += barra(mx - bw - 1, m.fat, AZUL) + barra(mx + 1, m.lucro, VERDE) + `<text x="${mx.toFixed(1)}" y="${h - 7}" text-anchor="middle" font-size="9.5" fill="var(--muted)">${MESES[i].slice(0, 3)}</text>`;
+  });
+  return `<svg viewBox="0 0 ${w} ${h}">${g}</svg>`;
+}
+function desenharGraficos() { const r = resumoAno(ui.anoR); document.querySelectorAll(".chart[data-g]").forEach((el) => { el.innerHTML = svgBarras(r.meses, Math.max(260, Math.round(el.clientWidth || 320))); }); }
+let _ro; function observarGraficos() { _ro?.disconnect(); if (!window.ResizeObserver) return; _ro = new ResizeObserver(() => desenharGraficos()); document.querySelectorAll(".chart[data-g]").forEach((e) => _ro.observe(e)); }
+
+/* --- páginas --- */
+const kpi = (cls, t, v, n = "", acao = "") => `<div class="kpi ${cls}"${acao ? ` data-a="${acao}" style="cursor:pointer"` : ""}><div class="t">${t}</div><div class="v">${v}</div><div class="n">${n}</div></div>`;
+const mm = (v) => (v == null ? "—" : fmtMoeda(v));
+function banners() {
+  let h = "";
+  const nEnviar = totais(listarOS({})).aEnviar;
+  if (nEnviar && ui.filtro.status !== "enviar") h += `<button class="banner" data-a="verEnviar"><span>📤 ${nEnviar} OS com nota para enviar ao ADM</span><span>›</span></button>`;
+  const d = diasParaLembrarBackup();
+  if (d != null) h += `<div class="banner" style="cursor:default"><span>💾 Faz ${d} dias que você não faz backup dos seus dados.</span><span style="white-space:nowrap"><button class="btn peq" data-a="exportJson">Fazer agora</button> <button class="btn peq" data-a="adiarBackup">Depois</button></span></div>`;
+  return h;
+}
+const CHIP = { "ENVIAR NOTA": ["ruim", "ENVIAR NOTA"], ENVIADO: ["ok", "ENVIADO"], "OS DUPLICADA": ["ruim", "OS DUPLICADA"] };
+function pOS() {
+  const f = ui.filtro;
+  if (f.forn && !D.fornecedores.includes(f.forn)) f.forn = "";
+  const rows = listarOS({ ano: f.todos ? null : ui.ano, mes: ui.mes, forn: f.forn, status: f.status, texto: f.busca }), t = totais(rows);
+  const lista = rows.map((o) => {
+    const [cc, ct] = CHIP[o.alerta] || ["", o.enviada === "N/A" ? "sem nota" : ""];
+    const sub = [f.todos ? fmtData(o.data) : fmtData(o.data).slice(0, 5), o.fornecedor || "sem fornecedor", o.custo != null ? "peça " + fmtMoeda(o.custo) : "", o.lucro != null ? "lucro " + fmtMoeda(o.lucro) : ""].filter(Boolean).join(" · ");
+    return `<button class="item" data-a="editOS" data-id="${o.id}"><div class="corpo"><b>OS ${esc(o.numero)}${o.aparelho ? " · " + esc(o.aparelho) : ""}</b><small>${esc(sub)}</small></div><div class="dir">${fmtMoeda(o.valor)}${ct ? `<small><span class="chip ${cc}">${ct}</span></small>` : ""}</div></button>`;
+  }).join("");
+  return `${banners()}<div class="grade g6">${kpi("saldo", "Valor total", fmtMoeda(t.valor))}${kpi("neutro", "Ticket médio", mm(t.ticket))}${kpi("neutro", "Qtd. de OS", t.n)}${kpi("desp", "Custo das peças", fmtMoeda(t.custo))}${kpi("rec", "Lucro", fmtMoeda(t.lucro))}${kpi("pct", "Notas a enviar", t.aEnviar, t.aEnviar ? "toque para ver" : "tudo em dia", "verEnviar")}</div>
+  <div class="filtros"><input id="busca" type="search" placeholder="Buscar nº, aparelho…" value="${esc(f.busca)}" style="flex:2 1 160px">
+    <select data-filtro="forn"><option value="">Todos fornecedores</option>${optsHtml(D.fornecedores, f.forn)}</select>
+    <select data-filtro="status">${[["", "Todas as OS"], ["enviar", "Enviar nota"], ["enviado", "Enviadas"], ["na", "N/A (sem peça)"], ["dup", "Duplicadas"]].map(([v, n]) => `<option value="${v}"${f.status === v ? " selected" : ""}>${n}</option>`).join("")}</select>
+    <label class="check" style="flex:1 1 130px"><input type="checkbox" data-filtro="todos"${f.todos ? " checked" : ""}> Todos os meses</label></div>
+  <div class="card nopad lista">${rows.length ? lista : `<div class="vazio">Nenhuma OS aqui.<br>Toque em <b>+</b> para lançar.</div>`}</div>
+  <div class="rodape-lista">${rows.length} OS · margem ${t.valor ? pct((t.valor - t.custo) / t.valor, 0) : "—"}</div>`;
+}
+function pResumo() {
+  const a = ui.anoR, r = resumoAno(a), p = pendenciasGerais(), T = r.total;
+  const meses = r.meses.map((m) => `<div class="item" style="cursor:default"><div class="corpo"><b>${MESES[m.mes - 1]}</b><small>${m.n} OS · ticket ${mm(m.ticket)} · custo ${fmtMoeda(m.custo)}</small></div><div class="dir">${fmtMoeda(m.fat)}<small>lucro ${fmtMoeda(m.lucro)}${m.margem != null ? " · " + pct(m.margem) : ""}</small></div></div>`).join("");
+  const forn = r.forn.filter((x) => x.n || x.nome).map((x) => `<div class="item" style="cursor:default"><div class="corpo"><b>${esc(x.nome || "(sem fornecedor)")}</b><small>${x.n} OS · peças ${fmtMoeda(x.custo)}</small></div><div class="dir">${fmtMoeda(x.fat)}</div></div>`).join("");
+  return `<div class="periodo" style="justify-content:center;margin-bottom:12px"><button class="ic" data-a="ano" data-d="-1" aria-label="Ano anterior">‹</button><b>${a}</b><button class="ic" data-a="ano" data-d="1" aria-label="Próximo ano">›</button></div>
+  <div class="grade g4">${kpi("saldo", "Faturamento", fmtMoeda(T.fat))}${kpi("rec", "Lucro", fmtMoeda(T.lucro), T.margem != null ? "margem " + pct(T.margem) : "")}${kpi("neutro", "Qtd. de OS", T.n, "ticket " + mm(T.ticket))}${kpi("desp", "Custo das peças", fmtMoeda(T.custo))}</div>
+  <div class="card"><h2>Faturamento e lucro por mês</h2><div class="legenda"><span><i style="background:${AZUL}"></i>Faturamento</span><span><i style="background:${VERDE}"></i>Lucro</span></div><div class="chart" data-g="barras"></div></div>
+  <div class="titulo-sec">Por mês</div><div class="card nopad lista">${meses}</div>
+  <div class="rodape-lista">Lucro do ano = faturamento − custo já preenchido; OS sem custo entram como lucro cheio.</div>
+  <div class="titulo-sec">Por fornecedor</div><div class="card nopad lista">${forn || `<div class="vazio">Sem OS neste ano.</div>`}</div>
+  <div class="titulo-sec">Pendências de envio ao ADM (todos os meses)</div>
+  <div class="grade g2">${kpi("pct", "OS com nota a enviar", p.n, "", "verEnviar")}${kpi("neutro", "Peças ainda não conferidas", fmtMoeda(p.custo))}</div>`;
+}
+function pForn() {
+  return `<div class="muted" style="margin-bottom:8px;font-size:13px">Quem vende as peças. Ao lançar uma OS você também pode criar um fornecedor na hora (＋ Nova…). Toque para renomear ou excluir.</div>
+  <div class="barra-btn"><button class="btn pri" data-a="novoForn">+ Novo fornecedor</button></div>
+  ${D.fornecedores.length ? `<div class="chips">${D.fornecedores.map((n) => `<button data-a="editForn" data-nome="${esc(n)}">${esc(n)}<small class="muted">${usoForn(n)} OS</small></button>`).join("")}</div>` : `<div class="card"><div class="vazio">Nenhum fornecedor ainda.</div></div>`}`;
+}
+function pAjustes() {
+  const tema = D.config.tema, tam = (() => { try { return (localStorage.getItem(CHAVE) || "").length; } catch { return 0; } })();
+  return `<div class="titulo-sec">Arquivos</div><div class="card nopad lista">
+    <button class="item" data-a="importXlsx"><div class="corpo"><b>Importar planilha “Controle de OS” (.xlsx)</b><small>Traz suas OS e fornecedores, sem duplicar se importar de novo</small></div><span class="muted">›</span></button>
+    <button class="item" data-a="exportJson"><div class="corpo"><b>Exportar backup (.json)</b><small>Guarde esse arquivo: é a única cópia dos seus dados fora deste aparelho</small></div><span class="muted">›</span></button>
+    <button class="item" data-a="importJson"><div class="corpo"><b>Restaurar backup (.json)</b><small>Substitui todos os dados atuais pelos do arquivo</small></div><span class="muted">›</span></button>
+    <button class="item" data-a="exportCsv"><div class="corpo"><b>Exportar para Excel (CSV)</b><small>Todas as OS, no formato da planilha</small></div><span class="muted">›</span></button></div>
+  <div class="titulo-sec">Aparência</div><div class="card"><div class="campo" style="margin:0"><label>Tema</label><select data-tema><option value="auto"${tema === "auto" ? " selected" : ""}>Automático (segue o aparelho)</option><option value="claro"${tema === "claro" ? " selected" : ""}>Claro</option><option value="escuro"${tema === "escuro" ? " selected" : ""}>Escuro</option></select></div></div>
+  <div class="titulo-sec">Seus dados</div><div class="card"><div class="muted" style="font-size:13px">Tudo fica guardado só neste navegador/aparelho (${(tam / 1024).toFixed(0)} KB usados). Nada é enviado para a internet. Se limpar os dados do navegador, tudo some: faça backups.</div>
+    ${(() => { try { return localStorage.getItem(CHAVE_COPIA) ? `<div class="muted" style="font-size:13px;margin-top:8px">Uma cópia dos dados da versão anterior foi guardada automaticamente neste aparelho.</div>` : ""; } catch { return ""; } })()}
+    <div class="acoes" style="justify-content:flex-start"><button class="btn perigo peq" data-a="apagarTudo">Apagar todos os dados</button></div></div>
+  <input type="file" id="arq-xlsx" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden><input type="file" id="arq-json" accept=".json,application/json" hidden>
+  <div class="rodape-lista" style="text-align:center">Controle de OS ${VERSAO_APP} · ${ASSINATURA} · funciona offline depois de aberto uma vez</div>`;
+}
+const VIEWS = { os: pOS, resumo: pResumo, forn: pForn, ajustes: pAjustes };
+
+function render() {
+  const pg = PAGINAS[ui.pagina];
+  $("#titulo").textContent = pg.titulo;
+  $("#periodo").style.display = pg.periodo ? "" : "none";
+  $("#rotulo-periodo").textContent = ui.filtro.todos ? "Todos os meses" : `${MESES[ui.mes - 1]} ${ui.ano}`;
+  $("#nav").innerHTML = `<div class="logo"><b>Controle de OS</b><span>${ASSINATURA}</span></div>` + NAV.map((k) => `<button data-a="nav" data-p="${k}" class="${ui.pagina === k ? "on" : ""}">${PAGINAS[k].titulo.replace(" e arquivos", "").replace("Ordens de serviço", "OS")}</button>`).join("");
+  $("#tabbar").innerHTML = NAV.map((k) => `<button data-a="nav" data-p="${k}" class="${ui.pagina === k ? "on" : ""}">${svgIc(PAGINAS[k].icone)}${{ os: "OS", resumo: "Resumo", forn: "Fornecedores", ajustes: "Ajustes" }[k]}</button>`).join("");
+  $("#fab").style.display = ui.pagina === "os" ? "" : "none";
+  const foco = document.activeElement?.id === "busca" ? [document.activeElement.selectionStart] : null;
+  $("#view").innerHTML = VIEWS[ui.pagina]();
+  if (foco) { const b = $("#busca"); b.focus(); b.setSelectionRange(foco[0], foco[0]); }
+  if (ui.pagina === "resumo") { desenharGraficos(); observarGraficos(); }
+  avisoStorage();
+}
+
+const ACOES = {
+  nav: (d) => { ui.pagina = d.p; render(); window.scrollTo(0, 0); },
+  mes: (d) => { [ui.ano, ui.mes] = somarMeses(ui.ano, ui.mes, +d.d); ui.filtro.todos = false; render(); },
+  hoje: () => { const h = new Date(); ui.ano = h.getFullYear(); ui.mes = h.getMonth() + 1; ui.filtro.todos = false; render(); },
+  ano: (d) => { ui.anoR += +d.d; render(); },
+  novaOS: () => formOS(),
+  editOS: (d) => formOS(D.os.find((o) => o.id === +d.id)),
+  verEnviar: () => { ui.pagina = "os"; ui.filtro.status = "enviar"; ui.filtro.todos = true; ui.filtro.forn = ""; ui.filtro.busca = ""; render(); window.scrollTo(0, 0); },
+  novoForn: () => formNome("Novo fornecedor", "", (n) => addForn(n)),
+  editForn: (d) => formNome("Editar fornecedor", d.nome, (n) => renomearForn(d.nome, n), () => excluirForn(d.nome)),
+  adiarBackup: () => { D.config.lembrete_visto = hojeISO(); salvar(); render(); },
+  importXlsx: () => $("#arq-xlsx").click(),
+  importJson: () => $("#arq-json").click(),
+  exportJson: () => { D.config.ultimo_backup = hojeISO(); salvar(); baixar(`controle_os_backup_${hojeISO()}.json`, JSON.stringify(D, null, 1), "application/json"); toast("Backup salvo"); render(); },
+  exportCsv: () => {
+    const cont = contagemNum(), rows = [...D.os].sort((a, b) => (a.data < b.data ? -1 : a.data > b.data ? 1 : a.id - b.id));
+    const num = (v) => (v == null ? "" : v.toFixed(2).replace(".", ","));
+    const linhas = [["Nº OS", "Data", "Aparelho", "Fornecedor", "Custo da peça (R$)", "Valor total (R$)", "Lucro (R$)", "Margem", "Enviada ao ADM?", "Alerta", "Mês"],
+      ...rows.map((o) => { const l = lucroDe(o), m = margemDe(o); return [o.numero, fmtData(o.data), o.aparelho, o.fornecedor, num(o.custo), num(o.valor), num(l), m == null ? "" : (m * 100).toFixed(1).replace(".", ",") + "%", o.enviada, alertaDe(o, cont), `${MESES[+o.data.slice(5, 7) - 1]}/${o.data.slice(0, 4)}`]; })];
+    baixar("controle_os.csv", "﻿" + linhas.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(";")).join("\r\n"), "text/csv;charset=utf-8");
+    toast(`${rows.length} OS exportada(s)`);
+  },
+  apagarTudo: () => { if (confirm("Apagar TODAS as OS deste aparelho? Isso não pode ser desfeito.\n\nFaça um backup antes, se quiser guardar algo.") && confirm("Tem certeza mesmo?")) { const tema = D.config.tema; D = semear(); D.config.tema = tema; D.config.boas_vindas = true; salvar(); aplicarTema(); render(); toast("Dados apagados"); } },
+};
+document.addEventListener("click", (e) => { const el = e.target.closest("[data-a]"); if (el && ACOES[el.dataset.a]) ACOES[el.dataset.a](el.dataset, e); });
+document.addEventListener("input", (e) => { if (e.target.id === "busca") { ui.filtro.busca = e.target.value; clearTimeout(render.h); render.h = setTimeout(render, 220); } });
+document.addEventListener("change", async (e) => {
+  const t = e.target;
+  if (t.dataset.filtro) { const k = t.dataset.filtro; ui.filtro[k] = t.type === "checkbox" ? t.checked : t.value; render(); }
+  else if (t.dataset.tema !== undefined) { D.config.tema = t.value; salvar(); aplicarTema(); render(); }
+  else if (t.id === "arq-xlsx" && t.files[0]) {
+    try {
+      const rel = await importarXlsx(t.files[0]); render();
+      const linhas = [`OS importadas: ${rel.importadas}`];
+      if (rel.fornecedores) linhas.push(`Fornecedores novos: ${rel.fornecedores}`);
+      if (rel.duplicadas) linhas.push(`Já existiam (não duplicadas): ${rel.duplicadas}`);
+      if (rel.ignoradas) linhas.push(`Linhas ignoradas por dados incompletos: ${rel.ignoradas}`);
+      abrirForm({ titulo: "Importação concluída", nota: linhas.join("\n"), campos: [], salvarTxt: "Ok", aoSalvar() {} });
+      $("#folha").querySelector(".muted").style.whiteSpace = "pre-line"; $("#folha").querySelector("[data-fechar]").style.display = "none";
+    } catch (err) { alert("Não consegui importar:\n" + (err.message || err)); }
+    t.value = "";
+  } else if (t.id === "arq-json" && t.files[0]) {
+    try {
+      const o = JSON.parse(await t.files[0].text());
+      if (!o || o.app !== "os" || !Array.isArray(o.os)) throw new Error("Esse arquivo não parece ser um backup do Controle de OS.");
+      if (confirm("Restaurar vai SUBSTITUIR todos os dados atuais pelos do backup. Continuar?")) { const tema = D.config.tema; D = normalizar(o); if (!o.config?.tema) D.config.tema = tema; D.config.boas_vindas = true; salvar(); aplicarTema(); render(); toast("Backup restaurado"); }
+    } catch (err) { alert("Não consegui restaurar:\n" + (err.message || err)); }
+    t.value = "";
+  }
+});
+
+function boasVindas() {
+  if (D.config.boas_vindas || D.os.length) return;
+  D.config.boas_vindas = true; salvar();
+  abrirForm({
+    titulo: "Bem-vindo ao Controle de OS!", nota: "Você já usa a planilha “Controle de OS” em Excel? Posso importar suas OS e fornecedores agora. Se preferir, comece do zero: é só tocar em +.\n\nSeus dados ficam só neste aparelho. Faça backups de vez em quando em Ajustes.",
+    campos: [], salvarTxt: "Importar minha planilha", aoSalvar() { ui.pagina = "ajustes"; render(); setTimeout(() => $("#arq-xlsx")?.click(), 50); }, foco: false,
+  });
+  $("#folha").querySelector("[data-fechar]").textContent = "Começar do zero";
+  $("#folha").querySelector(".muted").style.whiteSpace = "pre-line";
+}
+function iniciar() {
+  D = carregar(); aplicarTema(); if (migrouAgora) salvar();
+  render();
+  setTimeout(boasVindas, 400);
+  try { navigator.storage?.persist?.(); } catch { /* ok */ }
+  if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register("sw.js").catch(() => {});
+}
+window.OS = { get D() { return D; }, set D(v) { D = v; }, listarOS, totais, resumoAno, pendenciasGerais, alertaDe, contagemNum, importarXlsx, normalizar, carregar, diasParaLembrarBackup, render, ui, salvar, parseValor, parseData, fmtMoeda, formOS };
+iniciar();
+
+</script>
+</body></html>

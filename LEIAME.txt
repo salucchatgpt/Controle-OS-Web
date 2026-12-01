@@ -1,0 +1,48 @@
+CONTROLE DE OS  -  by saluctech
+================================
+App pessoal para controlar as ordens de serviço (O.S.) da assistência: valor, peça, lucro,
+e quais notas ainda precisam ser enviadas ao ADM. Funciona no celular e no computador, sem
+internet depois de aberto uma vez. Os dados ficam SÓ no aparelho de cada pessoa.
+
+COMO COLOCAR NO AR (GitHub Pages, igual ao Bolso Web)
+1. Crie um repositório (ex.: controle-os) e envie o CONTEÚDO desta pasta (index.html, sw.js,
+   manifest.webmanifest e os ícones).
+2. Settings > Pages > Deploy from a branch > main > / (root). Em alguns minutos o site abre em
+   https://SEU-USUARIO.github.io/controle-os/
+3. Cada colega abre o link e instala:
+   - Android (Chrome): menu ⋮ > Instalar app.
+   - iPhone (Safari): Compartilhar > Adicionar à Tela de Início.
+   - Computador (Chrome/Edge): ícone de instalar na barra de endereço.
+IMPORTANTE: não mude o endereço do site depois que as pessoas começarem a usar (o navegador guarda
+os dados por endereço). Quando atualizar o app, troque o número de VERSAO no sw.js.
+
+PRIMEIRO USO
+- Já tem a planilha "Controle de OS" em Excel? Ajustes > Importar planilha. Traz as OS e os
+  fornecedores; se importar de novo, não duplica.
+- Ou toque em + e lance a primeira OS.
+
+LANÇAR UMA OS
+Nº da OS, data, aparelho, fornecedor da peça (ou ＋ Nova… para criar), custo da peça (vazio se não
+teve peça), valor total e "Nota enviada ao ADM?" (Não / Sim / N/A para OS sem peça).
+O lucro e a margem são calculados sozinhos.
+
+ALERTAS (iguais aos da planilha)
+- ENVIAR NOTA (vermelho): a nota ainda não foi enviada ao ADM.
+- ENVIADO (verde): nota enviada.  N/A: OS sem peça, não precisa de nota.
+- OS DUPLICADA: o mesmo número aparece mais de uma vez.
+Toque no cartão "Notas a enviar" (ou no aviso amarelo) para ver só o que falta enviar.
+
+TELAS
+- OS: painel do mês (valor total, ticket médio, quantidade, custo das peças, lucro, notas a enviar)
+  e a lista. Use as setas para trocar de mês ou marque "Todos os meses". Filtros por fornecedor,
+  situação da nota e busca.
+- Resumo: o ano mês a mês (faturamento, custo, lucro, margem, ticket médio), por fornecedor e as
+  pendências de envio ao ADM.
+- Fornecedores: criar, renomear e excluir.
+- Ajustes: importar/exportar, backup, tema claro/escuro.
+
+BACKUP
+Os dados ficam só neste navegador/aparelho: limpar os dados do navegador apaga tudo.
+Ajustes > Exportar backup (.json) de vez em quando (o app lembra depois de 30 dias).
+Para levar para outro aparelho ou trocar de celular: exporte e depois "Restaurar backup".
+"Exportar para Excel (CSV)" gera as OS no formato da planilha.
