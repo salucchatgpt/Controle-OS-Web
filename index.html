@@ -318,7 +318,7 @@ function alertaDe(o, cont) {
 }
 const lucroDe = (o) => (o.custo == null ? null : r2(o.valor - o.custo));
 const margemDe = (o) => { const l = lucroDe(o); return l == null || !o.valor ? null : l / o.valor; };
-function listarOS({ ano, mes, forn, status, texto } = {}) {
+function listarOS({ ano, mes, forn, status, texto, ordem } = {}) {
   const cont = contagemNum(), t = (texto || "").trim().toLowerCase();
   return D.os.filter((o) => {
     if (ano != null && !o.data.startsWith(ym(ano, mes))) return false;
@@ -331,7 +331,18 @@ function listarOS({ ano, mes, forn, status, texto } = {}) {
     if (status === "dup" && a !== "OS DUPLICADA") return false;
     return true;
   }).map((o) => ({ ...o, alerta: alertaDe(o, cont), lucro: lucroDe(o), margem: margemDe(o) }))
-    .sort((a, b) => (a.data < b.data ? 1 : a.data > b.data ? -1 : b.id - a.id));
+    .sort(comparador(ordem));
+}
+const ORDENS = [["data_desc", "Data: recente"], ["data_asc", "Data: antiga"], ["num_desc", "Nº OS: maior"], ["num_asc", "Nº OS: menor"]];
+function comparador(ordem) {
+  const num = (a, b) => a.numero.localeCompare(b.numero, "pt-BR", { numeric: true, sensitivity: "base" });
+  const dat = (a, b) => (a.data < b.data ? -1 : a.data > b.data ? 1 : 0);
+  switch (ordem) {
+    case "data_asc": return (a, b) => dat(a, b) || num(a, b) || a.id - b.id;
+    case "num_desc": return (a, b) => num(b, a) || dat(b, a) || b.id - a.id;
+    case "num_asc": return (a, b) => num(a, b) || dat(a, b) || a.id - b.id;
+    default: return (a, b) => dat(b, a) || num(b, a) || b.id - a.id;
+  }
 }
 function totais(rows) {
   const valor = r2(rows.reduce((s, o) => s + o.valor, 0)), n = rows.length;
@@ -659,7 +670,7 @@ const CHIP = { "ENVIAR NOTA": ["ruim", "ENVIAR NOTA"], ENVIADO: ["ok", "ENVIADO"
 function pOS() {
   const f = ui.filtro;
   if (f.forn && !D.fornecedores.includes(f.forn)) f.forn = "";
-  const rows = listarOS({ ano: f.todos ? null : ui.ano, mes: ui.mes, forn: f.forn, status: f.status, texto: f.busca }), t = totais(rows);
+  const rows = listarOS({ ano: f.todos ? null : ui.ano, mes: ui.mes, forn: f.forn, status: f.status, texto: f.busca, ordem: D.config.ordem }), t = totais(rows);
   const lista = rows.map((o) => {
     const [cc, ct] = CHIP[o.alerta] || ["", o.enviada === "N/A" ? "sem nota" : ""];
     const sub = [f.todos ? fmtData(o.data) : fmtData(o.data).slice(0, 5), o.fornecedor || "sem fornecedor", o.custo != null ? "peça " + fmtMoeda(o.custo) : "", o.lucro != null ? "lucro " + fmtMoeda(o.lucro) : ""].filter(Boolean).join(" · ");
@@ -669,6 +680,7 @@ function pOS() {
   <div class="filtros"><input id="busca" type="search" placeholder="Buscar nº, aparelho…" value="${esc(f.busca)}" style="flex:2 1 160px">
     <select data-filtro="forn"><option value="">Todos fornecedores</option>${optsHtml(D.fornecedores, f.forn)}</select>
     <select data-filtro="status">${[["", "Todas as OS"], ["enviar", "Enviar nota"], ["enviado", "Enviadas"], ["na", "N/A (sem peça)"], ["dup", "Duplicadas"]].map(([v, n]) => `<option value="${v}"${f.status === v ? " selected" : ""}>${n}</option>`).join("")}</select>
+    <select data-ordem aria-label="Ordenar por">${ORDENS.map(([v, n]) => `<option value="${v}"${(D.config.ordem || "data_desc") === v ? " selected" : ""}>${n}</option>`).join("")}</select>
     <label class="check" style="flex:1 1 130px"><input type="checkbox" data-filtro="todos"${f.todos ? " checked" : ""}> Todos os meses</label></div>
   <div class="card nopad lista">${rows.length ? lista : `<div class="vazio">Nenhuma OS aqui.<br>Toque em <b>+</b> para lançar.</div>`}</div>
   <div class="rodape-lista">${rows.length} OS · margem ${t.valor ? pct((t.valor - t.custo) / t.valor, 0) : "—"}</div>`;
@@ -751,6 +763,7 @@ document.addEventListener("input", (e) => { if (e.target.id === "busca") { ui.fi
 document.addEventListener("change", async (e) => {
   const t = e.target;
   if (t.dataset.filtro) { const k = t.dataset.filtro; ui.filtro[k] = t.type === "checkbox" ? t.checked : t.value; render(); }
+  else if (t.dataset.ordem !== undefined) { D.config.ordem = t.value; salvar(); render(); }
   else if (t.dataset.tema !== undefined) { D.config.tema = t.value; salvar(); aplicarTema(); render(); }
   else if (t.id === "arq-xlsx" && t.files[0]) {
     try {
@@ -790,7 +803,7 @@ function iniciar() {
   try { navigator.storage?.persist?.(); } catch { /* ok */ }
   if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register("sw.js").catch(() => {});
 }
-window.OS = { get D() { return D; }, set D(v) { D = v; }, listarOS, totais, resumoAno, pendenciasGerais, alertaDe, contagemNum, importarXlsx, normalizar, carregar, diasParaLembrarBackup, render, ui, salvar, parseValor, parseData, fmtMoeda, formOS };
+window.OS = { ORDENS, get D() { return D; }, set D(v) { D = v; }, listarOS, totais, resumoAno, pendenciasGerais, alertaDe, contagemNum, importarXlsx, normalizar, carregar, diasParaLembrarBackup, render, ui, salvar, parseValor, parseData, fmtMoeda, formOS };
 iniciar();
 
 </script>

@@ -33,7 +33,7 @@ ALERTAS (iguais aos da planilha)
 Toque no cartão "Notas a enviar" (ou no aviso amarelo) para ver só o que falta enviar.
 
 TELAS
-- OS: painel do mês (valor total, ticket médio, quantidade, custo das peças, lucro, notas a enviar)
+- OS: ordene por data ou por nº da OS (crescente ou decrescente). Painel do mês (valor total, ticket médio, quantidade, custo das peças, lucro, notas a enviar)
   e a lista. Use as setas para trocar de mês ou marque "Todos os meses". Filtros por fornecedor,
   situação da nota e busca.
 - Resumo: o ano mês a mês (faturamento, custo, lucro, margem, ticket médio), por fornecedor e as
