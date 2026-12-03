@@ -46,3 +46,12 @@ Os dados ficam só neste navegador/aparelho: limpar os dados do navegador apaga 
 Ajustes > Exportar backup (.json) de vez em quando (o app lembra depois de 30 dias).
 Para levar para outro aparelho ou trocar de celular: exporte e depois "Restaurar backup".
 "Exportar para Excel (CSV)" gera as OS no formato da planilha.
+
+
+SINCRONIZAÇÃO COM O GOOGLE DRIVE (v1.1)
+- Ajustes > Sincronização > Conectar com Google. Faça isso em cada aparelho (celular e PC) com a MESMA conta Google.
+- Depois disso, o que você lançar num aparelho aparece no outro sozinho (aberto o app, com internet).
+- Os dados ficam numa pasta oculta do seu Drive (arquivo os_sync.json). Só o app enxerga.
+- Se os dois aparelhos já tinham OS, o app pergunta; "Juntar" é o recomendado e não duplica OS iguais.
+- O app usa o mesmo projeto Google do Bolso. Ele roda na mesma origem (salucchatgpt.github.io), então nada novo precisa ser configurado no Google Cloud.
+- Ao subir os arquivos no GitHub, troque TODOS (o sw.js agora é controle-os-3).

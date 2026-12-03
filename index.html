@@ -49,6 +49,7 @@ header.topo{position:sticky;top:0;z-index:5;background:var(--bg);padding:calc(en
 header.topo h1{font-size:20px;margin:0;flex:1 1 auto}
 .periodo{display:flex;align-items:center;gap:4px}
 .periodo b{min-width:128px;text-align:center;font-size:14px;cursor:pointer}
+.ic.nuvem{width:auto;padding:0 10px;font-size:13px;font-weight:600;color:var(--muted)}.ic.nuvem[hidden]{display:none}
 .ic{background:var(--panel);border:1px solid var(--border);border-radius:8px;width:34px;height:34px;display:grid;place-items:center;padding:0}
 .btn{background:var(--panel);border:1px solid var(--border);border-radius:9px;padding:9px 14px;font-size:14px;box-shadow:var(--shadow)}
 .btn:hover{background:var(--sel)}
@@ -170,6 +171,7 @@ a{color:var(--accent)}
         <b id="rotulo-periodo" data-a="hoje" title="Voltar para hoje"></b>
         <button class="ic" data-a="mes" data-d="1" aria-label="Próximo mês">›</button>
       </div>
+      <button class="ic nuvem" id="nuvem" data-a="nuvem" hidden></button>
       <button class="btn pri novo-desk" data-a="novaOS">+ Nova OS</button>
     </header>
     <div id="aviso-storage"></div>
@@ -186,7 +188,7 @@ a{color:var(--accent)}
 const MESES = ["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
 const CHAVE = "os_web_v1";
 const CHAVE_COPIA = "os_web_v1_copia_antes_de_migrar";
-const VERSAO_DADOS = 1, VERSAO_APP = "1.0.0", ASSINATURA = "by saluctech";
+const VERSAO_DADOS = 2, VERSAO_APP = "1.1.0", ASSINATURA = "by saluctech";
 const VERDE = "#3FA796", AZUL = "#4c6ef5";
 const ENVIOS = ["Não", "Sim", "N/A"];
 
@@ -252,12 +254,15 @@ function escala(vmin, vmax, n = 4) {
 let D = null;
 let falhaGravar = false;
 function semear() {
-  return { app: "os", versao: VERSAO_DADOS, prox: 1, config: { tema: "auto", boas_vindas: false, criado_em: hojeISO() }, fornecedores: [], os: [] };
+  return { app: "os", versao: VERSAO_DADOS, prox: 1, config: { tema: "auto", boas_vindas: false, criado_em: hojeISO() }, fornecedores: [], os: [], sync: { linhagem: null, t: {}, apagados: {}, deslocamento: 0, ultima: null } };
 }
 function normalizar(o) {
   const base = semear();
   const d = { ...base, ...o, config: { ...base.config, ...(o.config || {}) } };
   d.app = "os";
+  d.sync = { ...base.sync, ...(o.sync && typeof o.sync === "object" ? o.sync : {}) };
+  if (!d.sync.t || typeof d.sync.t !== "object") d.sync.t = {};
+  if (!d.sync.apagados || typeof d.sync.apagados !== "object") d.sync.apagados = {};
   if (!Array.isArray(d.fornecedores)) d.fornecedores = [];
   if (!Array.isArray(d.os)) d.os = [];
   d.os.forEach((x) => { x.numero = String(x.numero ?? "").trim(); x.custo = x.custo == null || x.custo === "" ? null : Number(x.custo); x.valor = Number(x.valor) || 0; x.fornecedor = x.fornecedor || ""; x.aparelho = x.aparelho || ""; if (!ENVIOS.includes(x.enviada)) x.enviada = "Não"; });
@@ -280,11 +285,263 @@ function carregar() {
   } catch (e) { /* storage bloqueado ou corrompido */ }
   return semear();
 }
-function salvar() {
+function gravar() {
   try { localStorage.setItem(CHAVE, JSON.stringify(D)); falhaGravar = false; }
   catch (e) { falhaGravar = true; avisoStorage(); }
 }
-const novoId = () => D.prox++;
+function salvar() { carimbar(); gravar(); agendarSync(); }
+/* ====================================================================
+   SINCRONIZAÇÃO — motor de mesclagem
+   Cada OS e cada fornecedor tem um horário de alteração; exclusões ficam registradas.
+   Ao juntar dois aparelhos vale o registro alterado por último; OS novas dos dois lados entram as duas.
+   ==================================================================== */
+const agora = () => Date.now() + ((D && D.sync && D.sync.deslocamento) || 0);
+let _ultimoId = 0;
+function novoId() { _ultimoId = Math.max(Date.now() * 1000 + Math.floor(Math.random() * 1000), _ultimoId + 1); return _ultimoId; }
+const novaLinhagem = () => (crypto.randomUUID ? crypto.randomUUID() : "l" + Date.now().toString(36) + Math.random().toString(36).slice(2, 10));
+const clone = (x) => JSON.parse(JSON.stringify(x));
+const assinatura = (k, x) => JSON.stringify(x);
+function visoes(d) {   // todos os dados como mapa  chave -> valor
+  const v = {};
+  for (const x of d.os) v[`o:${x.id}`] = x;
+  for (const f of d.fornecedores) v[`f:${f}`] = f;
+  return v;
+}
+function reordenar(local, chaveDe, v, pref) {   // mantém a ordem local e põe os novos no fim
+  const doV = Object.keys(v).filter((k) => k.startsWith(pref + ":")), noV = new Set(doV), vistos = new Set(), out = [];
+  for (const x of local) { const k = chaveDe(x); if (noV.has(k)) { out.push(clone(v[k])); vistos.add(k); } }
+  for (const k of doV.sort()) if (!vistos.has(k)) out.push(clone(v[k]));
+  return out;
+}
+function aplicarVisoes(d, v) {
+  d.os = reordenar(d.os, (x) => `o:${x.id}`, v, "o");
+  d.fornecedores = reordenar(d.fornecedores.map((f) => ({ f })), (x) => `f:${x.f}`, v, "f");
+}
+/* mesclagem pura. A e B = { v: chave->valor, t: chave->horário, ap: chave->horário da exclusão } */
+function mesclarEstado(A, B) {
+  const v = {}, t = {}, ap = {};
+  const chaves = new Set([...Object.keys(A.v), ...Object.keys(B.v), ...Object.keys(A.ap), ...Object.keys(B.ap)]);
+  for (const k of chaves) {
+    const ra = k in A.v, rb = k in B.v, ta = A.t[k] || 0, tb = B.t[k] || 0, td = Math.max(A.ap[k] || 0, B.ap[k] || 0);
+    const tr = Math.max(ra ? ta : -1, rb ? tb : -1);
+    if ((ra || rb) && tr >= td) {   // existe e não foi apagado depois (em empate, o registro vence)
+      let src;
+      if (ra && rb) src = ta > tb ? A : tb > ta ? B : (assinatura(k, A.v[k]) >= assinatura(k, B.v[k]) ? A : B);
+      else src = ra ? A : B;
+      v[k] = src.v[k];
+      if (src.t[k]) t[k] = src.t[k];
+    } else if (td > 0) ap[k] = td;
+  }
+  return { v, t, ap };
+}
+
+/* carimbo: a cada salvar, compara com o que havia e marca quem mudou/foi criado/foi apagado */
+let BASE = null;
+function reiniciarBase() { BASE = {}; const v = visoes(D); for (const k in v) BASE[k] = assinatura(k, v[k]); }
+function carimbar() {
+  if (!BASE) { reiniciarBase(); return; }
+  const v = visoes(D), s = D.sync, now = agora();
+  for (const k in v) { const j = assinatura(k, v[k]); if (BASE[k] !== j) { s.t[k] = now; delete s.apagados[k]; BASE[k] = j; } }
+  for (const k in BASE) if (!(k in v)) { s.apagados[k] = now; delete s.t[k]; delete BASE[k]; }
+  const lim = now - 180 * 864e5; for (const k in s.apagados) if (s.apagados[k] < lim) delete s.apagados[k];   // exclusões com mais de 180 dias saem da lista
+}
+function estadoLocal() { return { v: visoes(D), t: D.sync.t, ap: D.sync.apagados }; }
+function montarPayload() {
+  const s = D.sync;
+  return { formato: "os-sync", versao: VERSAO_DADOS, linhagem: s.linhagem, atualizado: agora(), t: clone(s.t), apagados: clone(s.apagados), dados: clone({ fornecedores: D.fornecedores, os: D.os }) };
+}
+function estadoDePayload(p) { const d = normalizar({ ...p.dados }); return { v: visoes(d), t: p.t || {}, ap: p.apagados || {} }; }
+function validarPayload(p) {
+  if (!p || p.formato !== "os-sync" || !p.dados || !Array.isArray(p.dados.os)) throw new Error("O arquivo da nuvem não parece ser do Controle de OS.");
+  if ((p.versao || 0) > VERSAO_DADOS) throw new Error("Os dados da nuvem são de uma versão mais nova do app. Atualize o app neste aparelho.");
+}
+function copiaSeguranca(motivo) { try { localStorage.setItem(`os_web_v1_copia_${motivo}`, JSON.stringify({ ...D, sync: undefined })); } catch (e) { /* sem espaço */ } }
+
+const Sync = {
+  /* 1º aparelho (ou "usar os dados deste aparelho"): cria uma história nova e devolve o que enviar */
+  iniciar() { D.sync.linhagem = novaLinhagem(); carimbar(); salvar(); return montarPayload(); },
+  /* devolve {payload, mudou} ou {precisaEscolha: "sem-vinculo" | "outra-historia"} */
+  mesclar(remoto) {
+    validarPayload(remoto);
+    const s = D.sync;
+    if (!s.linhagem) return { precisaEscolha: "sem-vinculo" };
+    if (remoto.linhagem !== s.linhagem) return { precisaEscolha: "outra-historia" };
+    carimbar();
+    const antes = JSON.stringify(Object.keys(visoes(D)).sort()) + JSON.stringify(visoes(D));
+    const m = mesclarEstado(estadoLocal(), estadoDePayload(remoto));
+    aplicarVisoes(D, m.v); s.t = m.t; s.apagados = m.ap; reiniciarBase(); s.ultima = agora(); gravar();
+    const mudou = antes !== JSON.stringify(Object.keys(visoes(D)).sort()) + JSON.stringify(visoes(D));
+    return { payload: montarPayload(), mudou };
+  },
+  /* "baixar da nuvem": este aparelho passa a ter exatamente o que está na nuvem */
+  usarNuvem(remoto) {
+    validarPayload(remoto); copiaSeguranca("antes_de_baixar");
+    const d = normalizar({ ...remoto.dados, config: { ...D.config } });
+    d.sync = { ...D.sync, linhagem: remoto.linhagem, t: clone(remoto.t || {}), apagados: clone(remoto.apagados || {}) };
+    D = d; reiniciarBase(); gravar();
+    return { payload: montarPayload(), mudou: true };
+  },
+  /* "juntar": traz as OS deste aparelho para a história da nuvem, sem duplicar a que for igual */
+  juntar(remoto) {
+    validarPayload(remoto); copiaSeguranca("antes_de_juntar");
+    const R = remoto.dados, now = agora();
+    const fp = (x) => [chaveNum(x.numero), x.data, x.valor, (x.aparelho || "").trim().toLowerCase()].join("|");
+    const idx = new Map(); for (const x of R.os) { const k = fp(x); (idx.get(k) || idx.set(k, []).get(k)).push(x); }
+    const novas = [];
+    for (const o of D.os) { const c = idx.get(fp(o)); if (c && c.length) { c.shift(); continue; } novas.push({ ...o, id: novoId() }); }
+    D.os = novas;
+    D.sync = { ...D.sync, linhagem: remoto.linhagem, t: {}, apagados: {} };
+    const v = visoes(D); for (const k in v) D.sync.t[k] = now;   // o que é só deste aparelho entra com o horário de agora
+    reiniciarBase();
+    const m = mesclarEstado(estadoLocal(), estadoDePayload(remoto));
+    aplicarVisoes(D, m.v); D.sync.t = m.t; D.sync.apagados = m.ap; reiniciarBase(); D.sync.ultima = agora(); gravar();
+    return { payload: montarPayload(), mudou: true };
+  },
+  desvincular() { D.sync = { ...D.sync, linhagem: null, t: {}, apagados: {}, ultima: null }; salvar(); },
+};
+function trocarDados(novo) {   // restaurar backup / apagar tudo: conta como alteração normal (propaga na sincronização)
+  novo.sync = D.sync; D = novo; salvar();
+}
+
+
+/* ====================================================================
+   NUVEM — Google Drive (pasta oculta do app: só o Controle de OS enxerga)
+   Login pelo Google Identity Services; o arquivo "os_sync.json" fica na appDataFolder.
+   ==================================================================== */
+const GOOGLE_CLIENT_ID = "662813586303-4bq8qm0kff1994cl5p0tk4rvm2r9hmqo.apps.googleusercontent.com";
+const ESCOPO_DRIVE = "https://www.googleapis.com/auth/drive.appdata";
+const ARQ_NUVEM = "os_sync.json";
+const Nuvem = { token: null, expira: 0, estado: "off", msg: "", ocupado: false, repetir: false, timer: null };
+
+function carregarGsi() {
+  if (window.google?.accounts?.oauth2) return Promise.resolve();
+  return new Promise((ok, falha) => {
+    const s = document.createElement("script"); s.src = "https://accounts.google.com/gsi/client"; s.async = true;
+    s.onload = () => (window.google?.accounts?.oauth2 ? ok() : falha(new Error("Não consegui carregar o login do Google."))); s.onerror = () => falha(new Error("Sem conexão com o Google. Verifique a internet."));
+    document.head.appendChild(s);
+  });
+}
+async function pedirToken(modo) {   // modo: "manual" (pode abrir a janela de login) | "silencioso"
+  if (Nuvem.token && Date.now() < Nuvem.expira - 60000) return Nuvem.token;
+  await carregarGsi();
+  return new Promise((ok, falha) => {
+    const cli = google.accounts.oauth2.initTokenClient({
+      client_id: GOOGLE_CLIENT_ID, scope: ESCOPO_DRIVE,
+      callback: (r) => {
+        if (r.error) falha(Object.assign(new Error(r.error === "access_denied" ? "Permissão negada no Google." : "Não consegui entrar no Google (" + r.error + ")."), { codigo: r.error }));
+        else { Nuvem.token = r.access_token; Nuvem.expira = Date.now() + (+r.expires_in || 3600) * 1000; ok(r.access_token); }
+      },
+      error_callback: (e) => falha(Object.assign(new Error(e?.type === "popup_closed" ? "Login cancelado." : e?.type === "popup_failed_to_open" ? "O navegador bloqueou a janela de login. Permita pop-ups para este site e tente de novo." : "Não consegui entrar no Google."), { codigo: e?.type || "erro" })),
+    });
+    cli.requestAccessToken({ prompt: modo === "manual" ? "" : "none" });
+  });
+}
+async function driveFetch(url, opts = {}, leitura = "json") {
+  let r;
+  try { r = await fetch(url, { ...opts, headers: { ...(opts.headers || {}), Authorization: "Bearer " + Nuvem.token } }); }
+  catch (e) { throw Object.assign(new Error("Sem internet ou o Google está inacessível."), { codigo: "rede" }); }
+  if (r.status === 401) { Nuvem.token = null; throw Object.assign(new Error("A sessão do Google expirou. Toque para sincronizar de novo."), { codigo: "sessao" }); }
+  if (r.status === 403 || r.status === 429) throw Object.assign(new Error("O Google recusou o pedido (" + r.status + "). Tente de novo em alguns minutos."), { codigo: "limite" });
+  if (!r.ok) throw Object.assign(new Error("O Google Drive respondeu com erro " + r.status + "."), { codigo: "http" });
+  return leitura === "texto" ? r.text() : r.json();
+}
+async function acharArquivoNuvem() {
+  const q = encodeURIComponent(`name='${ARQ_NUVEM}' and trashed=false`);
+  const r = await driveFetch(`https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=${q}&fields=files(id,modifiedTime)&orderBy=modifiedTime%20desc&pageSize=10`);
+  return (r.files || [])[0] || null;
+}
+async function lerNuvem(id) { const t = await driveFetch(`https://www.googleapis.com/drive/v3/files/${id}?alt=media`, {}, "texto"); try { return JSON.parse(t); } catch { throw new Error("O arquivo da nuvem está corrompido."); } }
+async function gravarNuvem(id, payload) {
+  let r;
+  if (id) r = await driveFetch(`https://www.googleapis.com/upload/drive/v3/files/${id}?uploadType=media&fields=id,modifiedTime`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+  else {
+    const lim = "os" + Date.now().toString(36);
+    const corpo = `--${lim}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ name: ARQ_NUVEM, parents: ["appDataFolder"] })}\r\n--${lim}\r\nContent-Type: application/json\r\n\r\n${JSON.stringify(payload)}\r\n--${lim}--`;
+    r = await driveFetch(`https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,modifiedTime`, { method: "POST", headers: { "Content-Type": `multipart/related; boundary=${lim}` }, body: corpo });
+  }
+  if (r?.modifiedTime) { const dif = Date.parse(r.modifiedTime) - Date.now(); D.sync.deslocamento = Math.abs(dif) > 5000 ? dif : 0; }   // corrige relógio do aparelho com o do Google
+  return r;
+}
+const canon = (x) => (Array.isArray(x) ? "[" + x.map(canon).join(",") + "]" : x && typeof x === "object" ? "{" + Object.keys(x).sort().map((k) => JSON.stringify(k) + ":" + canon(x[k])).join(",") + "}" : JSON.stringify(x));
+const sigPayload = (p) => { const e = estadoDePayload(p); return canon({ l: p.linhagem, v: e.v, t: e.t, a: e.ap }); };
+const qtdLanc = (p) => (p?.dados?.os || []).length;
+
+function definirNuvem(estado, msg = "") {
+  Nuvem.estado = estado; Nuvem.msg = msg;
+  const b = document.getElementById("nuvem"); if (!b) return;
+  const on = !!D?.sync?.conectado; b.hidden = !on;
+  b.textContent = { ok: "☁ ✓", sincronizando: "☁ …", erro: "☁ !", reconectar: "☁ ↻", off: "☁" }[estado] || "☁";
+  b.title = msg || { ok: "Sincronizado", sincronizando: "Sincronizando…", reconectar: "Toque para sincronizar" }[estado] || "";
+}
+function escolherPrimeira(motivo, remoto) {
+  return new Promise((resolve) => {
+    let feito = false; const fim = (v) => { if (!feito) { feito = true; resolve(v); } };
+    const aqui = D.os.length, la = qtdLanc(remoto);
+    abrirForm({
+      titulo: "Conectar este aparelho",
+      nota: (motivo === "sem-vinculo" ? "Achei dados do Controle de OS na sua conta Google, e este aparelho também tem dados." : "Os dados da nuvem vêm de outra origem (um aparelho que não estava ligado a este).") +
+        `\n\nNa nuvem: ${la} OS. Neste aparelho: ${aqui}.\n\nJuntar traz o que só existe aqui para a nuvem e não duplica o que for igual. Antes de qualquer opção, o app guarda uma cópia de segurança dos dados deste aparelho.`,
+      campos: [], salvarTxt: "Juntar os dois (recomendado)", foco: false, aoFechar: () => fim(null),
+      aoSalvar() { fim("juntar"); },
+      extras: [
+        { txt: "Usar só os da nuvem", perigo: true, fn: () => { if (!confirm("Os dados deste aparelho serão SUBSTITUÍDOS pelos da nuvem. Continuar?")) return false; fim("baixar"); } },
+        { txt: "Usar só os deste aparelho", perigo: true, fn: () => { if (!confirm("Os dados da nuvem serão SUBSTITUÍDOS pelos deste aparelho. Outros aparelhos conectados vão precisar escolher de novo. Continuar?")) return false; fim("enviar"); } },
+      ],
+    });
+    $("#folha").querySelector(".muted").style.whiteSpace = "pre-line";
+  });
+}
+/* modo: "manual" (toque do usuário) | "auto" (depois de uma alteração) | "inicio" (ao abrir o app) */
+async function sincronizar(modo = "manual") {
+  if (Nuvem.ocupado) { Nuvem.repetir = true; return; }
+  if (navigator.onLine === false) { if (modo === "manual") toast("Sem internet. Sincronizo quando voltar."); return; }
+  if (modo !== "manual" && !D.sync.conectado) return;
+  Nuvem.ocupado = true; definirNuvem("sincronizando");
+  try {
+    try { await pedirToken(modo === "manual" ? "manual" : "silencioso"); }
+    catch (e) { if (modo !== "manual") { definirNuvem("reconectar", "Toque para sincronizar"); return; } throw e; }
+    const arq = await acharArquivoNuvem(), remoto = arq ? await lerNuvem(arq.id) : null;
+    let sobe = null, mudou = false;
+    if (!remoto) { sobe = D.sync.linhagem ? (carimbar(), montarPayload()) : Sync.iniciar(); }
+    else {
+      validarPayload(remoto);
+      let r = Sync.mesclar(remoto);
+      if (r.precisaEscolha) {
+        const esc = r.precisaEscolha === "sem-vinculo" && vazioTudo() ? "baixar" : await escolherPrimeira(r.precisaEscolha, remoto);
+        if (!esc) { definirNuvem(D.sync.conectado ? "ok" : "off"); return; }
+        r = esc === "juntar" ? Sync.juntar(remoto) : esc === "baixar" ? Sync.usarNuvem(remoto) : { payload: Sync.iniciar(), mudou: false, forcar: true };
+      }
+      mudou = r.mudou; sobe = r.forcar || sigPayload(r.payload) !== sigPayload(remoto) ? r.payload : null;
+    }
+    if (sobe) await gravarNuvem(arq?.id, sobe);
+    D.sync.conectado = true; D.sync.ultima = agora(); gravar();
+    definirNuvem("ok", "Sincronizado");
+    if (mudou || modo === "manual" || !remoto) { render(); }
+    if (modo === "manual") toast(mudou ? "Sincronizado: dados atualizados" : "Sincronizado");
+  } catch (e) {
+    const sessao = e.codigo === "sessao" || e.codigo === "interaction_required" || e.codigo === "login_required";
+    definirNuvem(sessao ? "reconectar" : "erro", e.message || String(e));
+    if (modo === "manual" || (modo !== "manual" && !sessao && e.codigo !== "rede")) toast(e.message || "Não consegui sincronizar.");
+  } finally {
+    Nuvem.ocupado = false;
+    if (Nuvem.repetir) { Nuvem.repetir = false; agendarSync(1500); }
+  }
+}
+function agendarSync(ms = 4000) {
+  try { if (!D?.sync?.conectado || Nuvem.estado === "reconectar") return; clearTimeout(Nuvem.timer); Nuvem.timer = setTimeout(() => sincronizar("auto"), ms); } catch (e) { /* ok */ }
+}
+function desconectarNuvem() {
+  try { if (Nuvem.token && window.google?.accounts?.oauth2) google.accounts.oauth2.revoke(Nuvem.token, () => {}); } catch (e) { /* ok */ }
+  Nuvem.token = null; clearTimeout(Nuvem.timer); D.sync.conectado = false; D.sync.ultima = null; gravar(); definirNuvem("off");
+}
+function textoUltimaSync() {
+  const u = D.sync.ultima; if (!u) return "ainda não sincronizou";
+  const d = new Date(u), hoje = new Date(), hh = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return d.toDateString() === hoje.toDateString() ? `hoje às ${hh}` : `${pad(d.getDate())}/${pad(d.getMonth() + 1)} às ${hh}`;
+}
+
+const vazioTudo = () => !D.os.length && !D.fornecedores.length;
+
 
 /* --- fornecedores --- */
 function nomeValido(n) { n = (n || "").trim().split(/\s+/).join(" "); if (!n) throw new Error("Digite um nome."); if (n.length > 40) throw new Error("Nome muito longo (máximo 40 letras)."); return n; }
@@ -525,7 +782,7 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", () => { 
 
 /* --- janelas de formulário --- */
 let fechaForm = null;
-function fecharForm() { $("#modal").classList.remove("on"); $("#folha").innerHTML = ""; fechaForm = null; }
+function fecharForm() { const f = fechaForm; fechaForm = null; $("#modal").classList.remove("on"); $("#folha").innerHTML = ""; if (f) f(); }
 $("#modal").addEventListener("mousedown", (e) => { if (e.target.id === "modal") fecharForm(); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && $("#modal").classList.contains("on")) fecharForm(); });
 
@@ -567,6 +824,7 @@ function abrirForm(cfg) {
     cfg.campos.map(campoHtml).join("") +
     `<div class="acoes">${(cfg.extras || []).map((x, i) => `<button class="btn ${x.perigo ? "perigo esq" : ""}" data-extra="${i}">${esc(x.txt)}</button>`).join("")}` +
     `<button class="btn" data-fechar>Cancelar</button>${cfg.salvarOutro ? `<button class="btn" data-salvar="outro">Salvar + outro</button>` : ""}<button class="btn pri" data-salvar="1">${esc(cfg.salvarTxt || "Salvar")}</button></div>`;
+  fechaForm = cfg.aoFechar || null;
   $("#modal").classList.add("on");
   const erro = (m) => { const e = $("#f_erro"); e.textContent = m; e.classList.toggle("on", !!m); if (m) e.scrollIntoView({ block: "nearest" }); };
   const tentar = (fn) => { try { erro(""); return fn(); } catch (e) { erro(e.message || String(e)); return false; } };
@@ -660,6 +918,7 @@ const kpi = (cls, t, v, n = "", acao = "") => `<div class="kpi ${cls}"${acao ? `
 const mm = (v) => (v == null ? "—" : fmtMoeda(v));
 function banners() {
   let h = "";
+  if (D.sync.conectado && Nuvem.estado === "reconectar") h += `<button class="banner" data-a="nuvem"><span>☁ Toque para sincronizar com o Google Drive</span><span>›</span></button>`;
   const nEnviar = totais(listarOS({})).aEnviar;
   if (nEnviar && ui.filtro.status !== "enviar") h += `<button class="banner" data-a="verEnviar"><span>📤 ${nEnviar} OS com nota para enviar ao ADM</span><span>›</span></button>`;
   const d = diasParaLembrarBackup();
@@ -705,13 +964,16 @@ function pForn() {
 }
 function pAjustes() {
   const tema = D.config.tema, tam = (() => { try { return (localStorage.getItem(CHAVE) || "").length; } catch { return 0; } })();
-  return `<div class="titulo-sec">Arquivos</div><div class="card nopad lista">
+const nuv = D.sync.conectado
+    ? `<div class="card"><div style="font-weight:600">☁ Conectado ao Google Drive</div><div class="muted" style="font-size:13px;margin:4px 0 8px">Última sincronização: ${textoUltimaSync()}${Nuvem.estado === "erro" ? `<br><span style="color:var(--ruim,#c0392b)">${esc(Nuvem.msg)}</span>` : ""}</div><div class="acoes" style="justify-content:flex-start"><button class="btn pri peq" data-a="nuvem">Sincronizar agora</button><button class="btn peq" data-a="nuvemDesconectar">Desconectar</button></div></div>`
+    : `<div class="card"><div style="font-weight:600">☁ Sincronizar com o Google Drive</div><div class="muted" style="font-size:13px;margin:4px 0 8px">Use o Controle de OS no celular e no PC com os mesmos dados. Ficam numa pasta oculta do seu Google Drive, que só este app acessa. Continua funcionando sem internet e sincroniza quando ela voltar.</div><div class="acoes" style="justify-content:flex-start"><button class="btn pri peq" data-a="nuvem">Conectar com Google</button></div></div>`;
+  return `<div class="titulo-sec">Sincronização</div>${nuv}<div class="titulo-sec">Arquivos</div><div class="card nopad lista">
     <button class="item" data-a="importXlsx"><div class="corpo"><b>Importar planilha “Controle de OS” (.xlsx)</b><small>Traz suas OS e fornecedores, sem duplicar se importar de novo</small></div><span class="muted">›</span></button>
     <button class="item" data-a="exportJson"><div class="corpo"><b>Exportar backup (.json)</b><small>Guarde esse arquivo: é a única cópia dos seus dados fora deste aparelho</small></div><span class="muted">›</span></button>
     <button class="item" data-a="importJson"><div class="corpo"><b>Restaurar backup (.json)</b><small>Substitui todos os dados atuais pelos do arquivo</small></div><span class="muted">›</span></button>
     <button class="item" data-a="exportCsv"><div class="corpo"><b>Exportar para Excel (CSV)</b><small>Todas as OS, no formato da planilha</small></div><span class="muted">›</span></button></div>
   <div class="titulo-sec">Aparência</div><div class="card"><div class="campo" style="margin:0"><label>Tema</label><select data-tema><option value="auto"${tema === "auto" ? " selected" : ""}>Automático (segue o aparelho)</option><option value="claro"${tema === "claro" ? " selected" : ""}>Claro</option><option value="escuro"${tema === "escuro" ? " selected" : ""}>Escuro</option></select></div></div>
-  <div class="titulo-sec">Seus dados</div><div class="card"><div class="muted" style="font-size:13px">Tudo fica guardado só neste navegador/aparelho (${(tam / 1024).toFixed(0)} KB usados). Nada é enviado para a internet. Se limpar os dados do navegador, tudo some: faça backups.</div>
+  <div class="titulo-sec">Seus dados</div><div class="card"><div class="muted" style="font-size:13px">Tudo fica guardado neste navegador/aparelho (${(tam / 1024).toFixed(0)} KB usados). Só vai para a internet se você ligar a sincronização com o seu Google Drive. Se limpar os dados do navegador, tudo some: faça backups.</div>
     ${(() => { try { return localStorage.getItem(CHAVE_COPIA) ? `<div class="muted" style="font-size:13px;margin-top:8px">Uma cópia dos dados da versão anterior foi guardada automaticamente neste aparelho.</div>` : ""; } catch { return ""; } })()}
     <div class="acoes" style="justify-content:flex-start"><button class="btn perigo peq" data-a="apagarTudo">Apagar todos os dados</button></div></div>
   <input type="file" id="arq-xlsx" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden><input type="file" id="arq-json" accept=".json,application/json" hidden>
@@ -744,10 +1006,12 @@ const ACOES = {
   verEnviar: () => { ui.pagina = "os"; ui.filtro.status = "enviar"; ui.filtro.todos = true; ui.filtro.forn = ""; ui.filtro.busca = ""; render(); window.scrollTo(0, 0); },
   novoForn: () => formNome("Novo fornecedor", "", (n) => addForn(n)),
   editForn: (d) => formNome("Editar fornecedor", d.nome, (n) => renomearForn(d.nome, n), () => excluirForn(d.nome)),
+  nuvem: () => sincronizar("manual"),
+  nuvemDesconectar: () => { if (confirm("Desconectar do Google Drive neste aparelho? Seus dados continuam aqui e na nuvem.")) { desconectarNuvem(); render(); toast("Desconectado"); } },
   adiarBackup: () => { D.config.lembrete_visto = hojeISO(); salvar(); render(); },
   importXlsx: () => $("#arq-xlsx").click(),
   importJson: () => $("#arq-json").click(),
-  exportJson: () => { D.config.ultimo_backup = hojeISO(); salvar(); baixar(`controle_os_backup_${hojeISO()}.json`, JSON.stringify(D, null, 1), "application/json"); toast("Backup salvo"); render(); },
+  exportJson: () => { D.config.ultimo_backup = hojeISO(); salvar(); baixar(`controle_os_backup_${hojeISO()}.json`, JSON.stringify({ ...D, sync: undefined }, null, 1), "application/json"); toast("Backup salvo"); render(); },
   exportCsv: () => {
     const cont = contagemNum(), rows = [...D.os].sort((a, b) => (a.data < b.data ? -1 : a.data > b.data ? 1 : a.id - b.id));
     const num = (v) => (v == null ? "" : v.toFixed(2).replace(".", ","));
@@ -756,7 +1020,7 @@ const ACOES = {
     baixar("controle_os.csv", "﻿" + linhas.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(";")).join("\r\n"), "text/csv;charset=utf-8");
     toast(`${rows.length} OS exportada(s)`);
   },
-  apagarTudo: () => { if (confirm("Apagar TODAS as OS deste aparelho? Isso não pode ser desfeito.\n\nFaça um backup antes, se quiser guardar algo.") && confirm("Tem certeza mesmo?")) { const tema = D.config.tema; D = semear(); D.config.tema = tema; D.config.boas_vindas = true; salvar(); aplicarTema(); render(); toast("Dados apagados"); } },
+  apagarTudo: () => { if (confirm("Apagar TODAS as OS deste aparelho? Isso não pode ser desfeito." + (D.sync.conectado ? "\n\nCom a sincronização ligada, isso também apaga os dados da nuvem e dos outros aparelhos." : "") + "\n\nFaça um backup antes, se quiser guardar algo.") && confirm("Tem certeza mesmo?")) { const tema = D.config.tema, novo = semear(); novo.config.tema = tema; novo.config.boas_vindas = true; trocarDados(novo); aplicarTema(); render(); toast("Dados apagados"); } },
 };
 document.addEventListener("click", (e) => { const el = e.target.closest("[data-a]"); if (el && ACOES[el.dataset.a]) ACOES[el.dataset.a](el.dataset, e); });
 document.addEventListener("input", (e) => { if (e.target.id === "busca") { ui.filtro.busca = e.target.value; clearTimeout(render.h); render.h = setTimeout(render, 220); } });
@@ -780,7 +1044,7 @@ document.addEventListener("change", async (e) => {
     try {
       const o = JSON.parse(await t.files[0].text());
       if (!o || o.app !== "os" || !Array.isArray(o.os)) throw new Error("Esse arquivo não parece ser um backup do Controle de OS.");
-      if (confirm("Restaurar vai SUBSTITUIR todos os dados atuais pelos do backup. Continuar?")) { const tema = D.config.tema; D = normalizar(o); if (!o.config?.tema) D.config.tema = tema; D.config.boas_vindas = true; salvar(); aplicarTema(); render(); toast("Backup restaurado"); }
+      if (confirm("Restaurar vai SUBSTITUIR todos os dados atuais pelos do backup." + (D.sync.conectado ? " Com a sincronização ligada, a mudança também vai para a nuvem e para os outros aparelhos." : "") + " Continuar?")) { const tema = D.config.tema, novo = normalizar({ ...o, sync: undefined }); if (!o.config?.tema) novo.config.tema = tema; novo.config.boas_vindas = true; trocarDados(novo); aplicarTema(); render(); toast("Backup restaurado"); }
     } catch (err) { alert("Não consegui restaurar:\n" + (err.message || err)); }
     t.value = "";
   }
@@ -797,13 +1061,16 @@ function boasVindas() {
   $("#folha").querySelector(".muted").style.whiteSpace = "pre-line";
 }
 function iniciar() {
-  D = carregar(); aplicarTema(); if (migrouAgora) salvar();
-  render();
+  D = carregar(); reiniciarBase(); aplicarTema(); if (migrouAgora) salvar();
+  render(); definirNuvem(D.sync.conectado ? "reconectar" : "off");
+  if (D.sync.conectado) setTimeout(() => sincronizar("inicio"), 600);
+  window.addEventListener("online", () => { if (D.sync.conectado) sincronizar("inicio"); });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && D.sync.conectado && Date.now() - (D.sync.ultima || 0) > 120000) sincronizar("inicio"); });
   setTimeout(boasVindas, 400);
   try { navigator.storage?.persist?.(); } catch { /* ok */ }
   if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register("sw.js").catch(() => {});
 }
-window.OS = { ORDENS, get D() { return D; }, set D(v) { D = v; }, listarOS, totais, resumoAno, pendenciasGerais, alertaDe, contagemNum, importarXlsx, normalizar, carregar, diasParaLembrarBackup, render, ui, salvar, parseValor, parseData, fmtMoeda, formOS };
+window.OS = { Nuvem, sincronizar, desconectarNuvem, Sync, mesclarEstado, visoes, carimbar, novoId, ORDENS, get D() { return D; }, set D(v) { D = v; }, listarOS, totais, resumoAno, pendenciasGerais, alertaDe, contagemNum, importarXlsx, normalizar, carregar, diasParaLembrarBackup, render, ui, salvar, parseValor, parseData, fmtMoeda, formOS };
 iniciar();
 
 </script>
