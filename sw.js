@@ -1,6 +1,6 @@
 // Service worker do Controle de OS: guarda o app no aparelho para abrir offline.
 // Ao publicar uma versao nova do app, troque o numero de VERSAO para forcar a atualizacao.
-const VERSAO = "controle-os-3";
+const VERSAO = "controle-os-5";
 const ARQUIVOS = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png",
   "./icon-maskable-512.png", "./apple-touch-icon.png"];
 

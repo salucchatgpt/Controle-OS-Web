@@ -575,10 +575,12 @@ function alertaDe(o, cont) {
 }
 const lucroDe = (o) => (o.custo == null ? null : r2(o.valor - o.custo));
 const margemDe = (o) => { const l = lucroDe(o); return l == null || !o.valor ? null : l / o.valor; };
-function listarOS({ ano, mes, forn, status, texto, ordem } = {}) {
+function listarOS({ ano, mes, de, ate, forn, status, texto, ordem } = {}) {
   const cont = contagemNum(), t = (texto || "").trim().toLowerCase();
   return D.os.filter((o) => {
     if (ano != null && !o.data.startsWith(ym(ano, mes))) return false;
+    if (de && o.data < de) return false;
+    if (ate && o.data > ate) return false;
     if (forn && o.fornecedor !== forn) return false;
     if (t && !(o.numero.toLowerCase().includes(t) || o.aparelho.toLowerCase().includes(t) || o.fornecedor.toLowerCase().includes(t))) return false;
     const a = alertaDe(o, cont);
@@ -755,7 +757,7 @@ async function importarXlsx(arquivo) {
    INTERFACE
    ==================================================================== */
 const hoje0 = new Date();
-const ui = { pagina: "os", ano: hoje0.getFullYear(), mes: hoje0.getMonth() + 1, anoR: hoje0.getFullYear(), filtro: { busca: "", forn: "", status: "", todos: false } };
+const ui = { pagina: "os", ano: hoje0.getFullYear(), mes: hoje0.getMonth() + 1, anoR: hoje0.getFullYear(), filtro: { busca: "", forn: "", status: "", todos: false, de: "", ate: "" } };
 const PAGINAS = {
   os: { titulo: "Ordens de serviço", periodo: true, icone: "M4 6h16M4 12h16M4 18h10" },
   resumo: { titulo: "Resumo do ano", periodo: false, icone: "M3 13h4v8H3zM10 3h4v18h-4zM17 9h4v12h-4z" },
@@ -926,13 +928,18 @@ function banners() {
   return h;
 }
 const CHIP = { "ENVIAR NOTA": ["ruim", "ENVIAR NOTA"], ENVIADO: ["ok", "ENVIADO"], "OS DUPLICADA": ["ruim", "OS DUPLICADA"] };
+function periodoLivre() {   // período escolhido por datas (de/até); vale no lugar do mês. Se vier invertido, troca.
+  let { de, ate } = ui.filtro; if (!de && !ate) return null;
+  if (de && ate && de > ate) [de, ate] = [ate, de];
+  return { de: de || "", ate: ate || "" };
+}
 function pOS() {
   const f = ui.filtro;
   if (f.forn && !D.fornecedores.includes(f.forn)) f.forn = "";
-  const rows = listarOS({ ano: f.todos ? null : ui.ano, mes: ui.mes, forn: f.forn, status: f.status, texto: f.busca, ordem: D.config.ordem }), t = totais(rows);
+  const per = periodoLivre(), rows = listarOS({ ano: f.todos || per ? null : ui.ano, mes: ui.mes, de: per?.de, ate: per?.ate, forn: f.forn, status: f.status, texto: f.busca, ordem: D.config.ordem }), t = totais(rows);
   const lista = rows.map((o) => {
     const [cc, ct] = CHIP[o.alerta] || ["", o.enviada === "N/A" ? "sem nota" : ""];
-    const sub = [f.todos ? fmtData(o.data) : fmtData(o.data).slice(0, 5), o.fornecedor || "sem fornecedor", o.custo != null ? "peça " + fmtMoeda(o.custo) : "", o.lucro != null ? "lucro " + fmtMoeda(o.lucro) : ""].filter(Boolean).join(" · ");
+    const sub = [f.todos || per ? fmtData(o.data) : fmtData(o.data).slice(0, 5), o.fornecedor || "sem fornecedor", o.custo != null ? "peça " + fmtMoeda(o.custo) : "", o.lucro != null ? "lucro " + fmtMoeda(o.lucro) : ""].filter(Boolean).join(" · ");
     return `<button class="item" data-a="editOS" data-id="${o.id}"><div class="corpo"><b>OS ${esc(o.numero)}${o.aparelho ? " · " + esc(o.aparelho) : ""}</b><small>${esc(sub)}</small></div><div class="dir">${fmtMoeda(o.valor)}${ct ? `<small><span class="chip ${cc}">${ct}</span></small>` : ""}</div></button>`;
   }).join("");
   return `${banners()}<div class="grade g6">${kpi("saldo", "Valor total", fmtMoeda(t.valor))}${kpi("neutro", "Ticket médio", mm(t.ticket))}${kpi("neutro", "Qtd. de OS", t.n)}${kpi("desp", "Custo das peças", fmtMoeda(t.custo))}${kpi("rec", "Lucro", fmtMoeda(t.lucro))}${kpi("pct", "Notas a enviar", t.aEnviar, t.aEnviar ? "toque para ver" : "tudo em dia", "verEnviar")}</div>
@@ -941,6 +948,9 @@ function pOS() {
     <select data-filtro="status">${[["", "Todas as OS"], ["enviar", "Enviar nota"], ["enviado", "Enviadas"], ["na", "N/A (sem peça)"], ["dup", "Duplicadas"]].map(([v, n]) => `<option value="${v}"${f.status === v ? " selected" : ""}>${n}</option>`).join("")}</select>
     <select data-ordem aria-label="Ordenar por">${ORDENS.map(([v, n]) => `<option value="${v}"${(D.config.ordem || "data_desc") === v ? " selected" : ""}>${n}</option>`).join("")}</select>
     <label class="check" style="flex:1 1 130px"><input type="checkbox" data-filtro="todos"${f.todos ? " checked" : ""}> Todos os meses</label></div>
+  <div class="filtros" style="align-items:center"><span class="muted" style="font-size:13px">Período:</span>
+    <input type="date" data-filtro="de" value="${esc(f.de)}" aria-label="De" style="flex:1 1 130px"><span class="muted">até</span><input type="date" data-filtro="ate" value="${esc(f.ate)}" aria-label="Até" style="flex:1 1 130px">
+    ${per ? `<button class="btn peq" data-a="limparPeriodo">Limpar</button>` : ""}</div>
   <div class="card nopad lista">${rows.length ? lista : `<div class="vazio">Nenhuma OS aqui.<br>Toque em <b>+</b> para lançar.</div>`}</div>
   <div class="rodape-lista">${rows.length} OS · margem ${t.valor ? pct((t.valor - t.custo) / t.valor, 0) : "—"}</div>`;
 }
@@ -985,7 +995,8 @@ function render() {
   const pg = PAGINAS[ui.pagina];
   $("#titulo").textContent = pg.titulo;
   $("#periodo").style.display = pg.periodo ? "" : "none";
-  $("#rotulo-periodo").textContent = ui.filtro.todos ? "Todos os meses" : `${MESES[ui.mes - 1]} ${ui.ano}`;
+  const per = ui.pagina === "os" ? periodoLivre() : null;
+  $("#rotulo-periodo").textContent = per ? (per.de && per.ate ? `${fmtData(per.de)} a ${fmtData(per.ate)}` : per.de ? `A partir de ${fmtData(per.de)}` : `Até ${fmtData(per.ate)}`) : ui.filtro.todos ? "Todos os meses" : `${MESES[ui.mes - 1]} ${ui.ano}`;
   $("#nav").innerHTML = `<div class="logo"><b>Controle de OS</b><span>${ASSINATURA}</span></div>` + NAV.map((k) => `<button data-a="nav" data-p="${k}" class="${ui.pagina === k ? "on" : ""}">${PAGINAS[k].titulo.replace(" e arquivos", "").replace("Ordens de serviço", "OS")}</button>`).join("");
   $("#tabbar").innerHTML = NAV.map((k) => `<button data-a="nav" data-p="${k}" class="${ui.pagina === k ? "on" : ""}">${svgIc(PAGINAS[k].icone)}${{ os: "OS", resumo: "Resumo", forn: "Fornecedores", ajustes: "Ajustes" }[k]}</button>`).join("");
   $("#fab").style.display = ui.pagina === "os" ? "" : "none";
@@ -998,12 +1009,13 @@ function render() {
 
 const ACOES = {
   nav: (d) => { ui.pagina = d.p; render(); window.scrollTo(0, 0); },
-  mes: (d) => { [ui.ano, ui.mes] = somarMeses(ui.ano, ui.mes, +d.d); ui.filtro.todos = false; render(); },
-  hoje: () => { const h = new Date(); ui.ano = h.getFullYear(); ui.mes = h.getMonth() + 1; ui.filtro.todos = false; render(); },
+  mes: (d) => { [ui.ano, ui.mes] = somarMeses(ui.ano, ui.mes, +d.d); ui.filtro.todos = false; ui.filtro.de = ui.filtro.ate = ""; render(); },
+  limparPeriodo: () => { ui.filtro.de = ui.filtro.ate = ""; render(); },
+  hoje: () => { const h = new Date(); ui.ano = h.getFullYear(); ui.mes = h.getMonth() + 1; ui.filtro.todos = false; ui.filtro.de = ui.filtro.ate = ""; render(); },
   ano: (d) => { ui.anoR += +d.d; render(); },
   novaOS: () => formOS(),
   editOS: (d) => formOS(D.os.find((o) => o.id === +d.id)),
-  verEnviar: () => { ui.pagina = "os"; ui.filtro.status = "enviar"; ui.filtro.todos = true; ui.filtro.forn = ""; ui.filtro.busca = ""; render(); window.scrollTo(0, 0); },
+  verEnviar: () => { ui.pagina = "os"; ui.filtro.status = "enviar"; ui.filtro.todos = true; ui.filtro.de = ui.filtro.ate = ""; ui.filtro.forn = ""; ui.filtro.busca = ""; render(); window.scrollTo(0, 0); },
   novoForn: () => formNome("Novo fornecedor", "", (n) => addForn(n)),
   editForn: (d) => formNome("Editar fornecedor", d.nome, (n) => renomearForn(d.nome, n), () => excluirForn(d.nome)),
   nuvem: () => sincronizar("manual"),
@@ -1026,7 +1038,7 @@ document.addEventListener("click", (e) => { const el = e.target.closest("[data-a
 document.addEventListener("input", (e) => { if (e.target.id === "busca") { ui.filtro.busca = e.target.value; clearTimeout(render.h); render.h = setTimeout(render, 220); } });
 document.addEventListener("change", async (e) => {
   const t = e.target;
-  if (t.dataset.filtro) { const k = t.dataset.filtro; ui.filtro[k] = t.type === "checkbox" ? t.checked : t.value; render(); }
+  if (t.dataset.filtro) { const k = t.dataset.filtro; ui.filtro[k] = t.type === "checkbox" ? t.checked : t.value; if (k === "todos" && t.checked) ui.filtro.de = ui.filtro.ate = ""; render(); }
   else if (t.dataset.ordem !== undefined) { D.config.ordem = t.value; salvar(); render(); }
   else if (t.dataset.tema !== undefined) { D.config.tema = t.value; salvar(); aplicarTema(); render(); }
   else if (t.id === "arq-xlsx" && t.files[0]) {

@@ -55,3 +55,6 @@ SINCRONIZAÇÃO COM O GOOGLE DRIVE (v1.1)
 - Se os dois aparelhos já tinham OS, o app pergunta; "Juntar" é o recomendado e não duplica OS iguais.
 - O app usa o mesmo projeto Google do Bolso. Ele roda na mesma origem (salucchatgpt.github.io), então nada novo precisa ser configurado no Google Cloud.
 - Ao subir os arquivos no GitHub, troque TODOS (o sw.js agora é controle-os-3).
+
+FILTRO POR PERÍODO
+- Na tela de OS, use "Período: de ... até ..." para ver qualquer intervalo (um dia, uma semana, um trimestre). Os totais do topo acompanham o período. Preencha só "de" ou só "até" para períodos abertos. "Limpar" volta ao mês.
